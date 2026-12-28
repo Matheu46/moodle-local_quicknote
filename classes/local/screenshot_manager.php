@@ -108,13 +108,18 @@ final class screenshot_manager {
         if ($userquota > 0) {
             global $DB;
             $used = (int) $DB->get_field_sql(
-                "SELECT COALESCE(SUM(filesize), 0)
-                   FROM {files}
-                  WHERE component = 'local_quicknote'
-                    AND filearea = :filearea
-                    AND userid = :userid",
+                "SELECT COALESCE(SUM(f.filesize), 0)
+                   FROM {files} f
+                   JOIN {local_quicknote_notes} qn ON qn.id = f.itemid
+                  WHERE f.component = :component
+                    AND f.filearea = :filearea
+                    AND f.contextid = :contextid
+                    AND f.filename <> '.'
+                    AND qn.userid = :userid",
                 [
+                    'component' => 'local_quicknote',
                     'filearea' => self::FILEAREA,
+                    'contextid' => $contextid,
                     'userid' => (int) $note->userid,
                 ]
             );
