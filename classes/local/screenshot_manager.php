@@ -258,12 +258,31 @@ final class screenshot_manager {
      */
     public static function delete_for_select(string $select, array $params = []): void {
         global $DB;
-        $noteids = $DB->get_fieldset_select('local_quicknote_notes', 'id', $select, $params);
-        if ($noteids) {
-            foreach ($noteids as $noteid) {
-                self::delete_for_note((int) $noteid);
-            }
+
+        $contextid = context_system::instance()->id;
+        $fs = get_file_storage();
+
+        $sql = "SELECT DISTINCT f.itemid
+                  FROM {files} f
+                 WHERE f.contextid = :qn_contextid
+                   AND f.component = :qn_component
+                   AND f.filearea = :qn_filearea
+                   AND f.itemid IN (
+                       SELECT id
+                         FROM {local_quicknote_notes}
+                        WHERE {$select}
+                   )";
+        $queryparams = $params + [
+            'qn_contextid' => $contextid,
+            'qn_component' => 'local_quicknote',
+            'qn_filearea' => self::FILEAREA,
+        ];
+
+        $rs = $DB->get_recordset_sql($sql, $queryparams);
+        foreach ($rs as $record) {
+            $fs->delete_area_files($contextid, 'local_quicknote', self::FILEAREA, (int) $record->itemid);
         }
+        $rs->close();
     }
 
     /**

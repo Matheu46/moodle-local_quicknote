@@ -104,6 +104,8 @@ final class observers_test extends \advanced_testcase {
         $migratednote = $DB->get_record('local_quicknote_notes', ['id' => $record->id]);
         $this->assertNotEmpty($migratednote);
         $this->assertEquals(SITEID, $migratednote->courseid);
+        $this->assertEquals('Important physics note', $migratednote->content);
+        $this->assertEquals('Newton laws', $migratednote->quote);
         $this->assertEquals('', $migratednote->url);
         $this->assertEquals('', $migratednote->quoteurl);
         $this->assertEquals('', $migratednote->pagehash);
@@ -116,6 +118,183 @@ final class observers_test extends \advanced_testcase {
             'itemid' => $record->id,
         ]);
         $this->assertGreaterThan(0, $filescountafter);
+    }
+
+    /**
+     * Test course deletion with preservation across multiple notes and pagetitle edge cases.
+     */
+    public function test_course_deleted_preserved_multiple_notes_and_pagetitle_edge_cases(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        set_config('preserve_on_course_delete', 1, 'local_quicknote');
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['fullname' => 'Chemistry 202']);
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course->id, 'student');
+
+        $now = time();
+        $emptytitle = (object) [
+            'userid' => $user->id,
+            'courseid' => $course->id,
+            'content' => 'Note with empty title',
+            'quote' => 'Periodic table',
+            'quoteurl' => 'http://example.com/course/view.php?id=' . $course->id,
+            'url' => 'http://example.com/course/view.php?id=' . $course->id,
+            'pagetitle' => '',
+            'pagehash' => 'hash1',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $emptytitle->id = $DB->insert_record('local_quicknote_notes', $emptytitle);
+
+        $alreadyprefixed = (object) [
+            'userid' => $user->id,
+            'courseid' => $course->id,
+            'content' => 'Note already prefixed',
+            'quote' => 'Organic bonds',
+            'quoteurl' => 'http://example.com/course/view.php?id=' . $course->id,
+            'url' => 'http://example.com/course/view.php?id=' . $course->id,
+            'pagetitle' => '[Chemistry 202] Lab Safety',
+            'pagehash' => 'hash2',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $alreadyprefixed->id = $DB->insert_record('local_quicknote_notes', $alreadyprefixed);
+
+        $normaltitle = (object) [
+            'userid' => $user->id,
+            'courseid' => $course->id,
+            'content' => 'Note with normal title',
+            'quote' => null,
+            'quoteurl' => null,
+            'url' => 'http://example.com/course/view.php?id=' . $course->id,
+            'pagetitle' => 'Stoichiometry',
+            'pagehash' => 'hash3',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $normaltitle->id = $DB->insert_record('local_quicknote_notes', $normaltitle);
+
+        delete_course($course->id, false);
+
+        $this->assertEquals(0, $DB->count_records('local_quicknote_notes', ['courseid' => $course->id]));
+
+        $migrated1 = $DB->get_record('local_quicknote_notes', ['id' => $emptytitle->id], '*', MUST_EXIST);
+        $this->assertEquals(SITEID, $migrated1->courseid);
+        $this->assertEquals('[Chemistry 202]', $migrated1->pagetitle);
+        $this->assertEquals('Note with empty title', $migrated1->content);
+        $this->assertEquals('Periodic table', $migrated1->quote);
+        $this->assertEquals('', $migrated1->url);
+
+        $migrated2 = $DB->get_record('local_quicknote_notes', ['id' => $alreadyprefixed->id], '*', MUST_EXIST);
+        $this->assertEquals(SITEID, $migrated2->courseid);
+        $this->assertEquals('[Chemistry 202] Lab Safety', $migrated2->pagetitle);
+        $this->assertEquals('Note already prefixed', $migrated2->content);
+        $this->assertEquals('Organic bonds', $migrated2->quote);
+
+        $migrated3 = $DB->get_record('local_quicknote_notes', ['id' => $normaltitle->id], '*', MUST_EXIST);
+        $this->assertEquals(SITEID, $migrated3->courseid);
+        $this->assertEquals('[Chemistry 202] Stoichiometry', $migrated3->pagetitle);
+        $this->assertEquals('Note with normal title', $migrated3->content);
+    }
+
+    /**
+     * Test bulk screenshot deletion isolates target notes and avoids N+1 queries on notes without screenshots.
+     */
+    public function test_course_deleted_screenshot_isolation_and_bulk_query_efficiency(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $generator = $this->getDataGenerator();
+        $course1 = $generator->create_course();
+        $course2 = $generator->create_course();
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course1->id, 'student');
+        $generator->enrol_user($user->id, $course2->id, 'student');
+
+        $now = time();
+        $gif = base64_encode(base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'));
+
+        // Create 15 notes without screenshots in course1 first and verify delete_for_select runs only 1 query.
+        for ($i = 0; $i < 15; $i++) {
+            $DB->insert_record('local_quicknote_notes', (object) [
+                'userid' => $user->id,
+                'courseid' => $course1->id,
+                'content' => 'Plain note ' . $i,
+                'timecreated' => $now,
+                'timemodified' => $now,
+            ]);
+        }
+
+        $queriesbefore = $DB->perf_get_queries();
+        \local_quicknote\local\screenshot_manager::delete_for_select(
+            'courseid = :courseid',
+            ['courseid' => $course1->id]
+        );
+        $queriesused = $DB->perf_get_queries() - $queriesbefore;
+
+        // With 15 notes and zero screenshots, only the single SELECT DISTINCT recordset should run
+        // (1 query on MySQL/MariaDB, 3 cursor statements DECLARE/FETCH/CLOSE on PostgreSQL — no N+1).
+        $this->assertLessThanOrEqual(3, $queriesused);
+
+        // Now add 2 notes with screenshots in course1 and 1 in course2 to verify isolation.
+        $withshot1 = (object) [
+            'userid' => $user->id,
+            'courseid' => $course1->id,
+            'content' => 'Note with screenshot 1',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $withshot1->id = $DB->insert_record('local_quicknote_notes', $withshot1);
+        \local_quicknote\local\screenshot_manager::create($withshot1, 'shot1.gif', 'image/gif', $gif);
+
+        $withshot2 = (object) [
+            'userid' => $user->id,
+            'courseid' => $course1->id,
+            'content' => 'Note with screenshot 2',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $withshot2->id = $DB->insert_record('local_quicknote_notes', $withshot2);
+        \local_quicknote\local\screenshot_manager::create($withshot2, 'shot2.gif', 'image/gif', $gif);
+
+        // Create a note with a screenshot in course2 that must remain untouched.
+        $othercourse = (object) [
+            'userid' => $user->id,
+            'courseid' => $course2->id,
+            'content' => 'Note in another course',
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ];
+        $othercourse->id = $DB->insert_record('local_quicknote_notes', $othercourse);
+        \local_quicknote\local\screenshot_manager::create($othercourse, 'keep.gif', 'image/gif', $gif);
+
+        \local_quicknote\local\screenshot_manager::delete_for_select(
+            'courseid = :courseid',
+            ['courseid' => $course1->id]
+        );
+
+        // Course 1 screenshots must be deleted.
+        $this->assertEquals(0, $DB->count_records('files', [
+            'component' => 'local_quicknote',
+            'filearea' => 'screenshot',
+            'itemid' => $withshot1->id,
+        ]));
+        $this->assertEquals(0, $DB->count_records('files', [
+            'component' => 'local_quicknote',
+            'filearea' => 'screenshot',
+            'itemid' => $withshot2->id,
+        ]));
+
+        // Course 2 note and screenshot must remain completely intact.
+        $this->assertTrue($DB->record_exists('local_quicknote_notes', ['id' => $othercourse->id]));
+        $this->assertGreaterThan(0, $DB->count_records('files', [
+            'component' => 'local_quicknote',
+            'filearea' => 'screenshot',
+            'itemid' => $othercourse->id,
+        ]));
     }
 
     public function test_user_deleted(): void {
