@@ -35,6 +35,9 @@ class hooks {
     /** @var bool Whether QuickNote UI is active on the current page. */
     private static bool $isactiveonpage = false;
 
+    /** @var int|null Cached plugin version from version.php on disk. */
+    private static ?int $diskversion = null;
+
     /**
      * Checks whether QuickNote UI is active on the current page.
      *
@@ -137,10 +140,6 @@ class hooks {
             return '';
         }
 
-        if (self::plugin_needs_upgrading()) {
-            return '';
-        }
-
         $isdashboard = ($PAGE->pagetype === 'my-index' || $PAGE->pagelayout === 'mydashboard');
         $isfrontpage = ($PAGE->pagetype === 'site-index' || $PAGE->pagelayout === 'frontpage');
 
@@ -149,6 +148,9 @@ class hooks {
                 return '';
             }
             if ($isfrontpage && !get_config('local_quicknote', 'enable_frontpage')) {
+                return '';
+            }
+            if (self::plugin_needs_upgrading()) {
                 return '';
             }
             $course = get_site();
@@ -166,7 +168,11 @@ class hooks {
                 return '';
             }
 
-            $course = get_course($PAGE->course->id);
+            if (self::plugin_needs_upgrading()) {
+                return '';
+            }
+
+            $course = $PAGE->course;
 
             if ($PAGE->pagelayout === 'embedded') {
                 // In H5P Core, inserting JS worked, but it didn't in mod_hvp and SCORM.
@@ -313,9 +319,13 @@ class hooks {
             return false;
         }
 
-        $plugin = new \stdClass();
-        require(__DIR__ . '/../version.php');
-        return ($installed < (int) $plugin->version);
+        if (self::$diskversion === null) {
+            $plugin = new \stdClass();
+            require(__DIR__ . '/../version.php');
+            self::$diskversion = (int) $plugin->version;
+        }
+
+        return ($installed < self::$diskversion);
     }
 
     /**
