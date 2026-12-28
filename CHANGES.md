@@ -1,5 +1,26 @@
 # Moodle plugin: local_quicknote
 
+## v0.15.2 (2026-12-28)
+
+- **Performance Optimizations**:
+  - Eliminated N+1 screenshot queries in the Notes Center (`view.php`) by filtering out empty notes and batch-loading attachments via `screenshot_manager::get_for_notes()`.
+  - Improved sidebar search and rendering in `amd/src/notes.js`:
+    - Stopped tearing down and recreating the entire note list DOM on each keystroke by switching `handleSearchInput()` to `applyFilter()` and keeping note elements hidden during empty search results.
+    - Removed the duplicate `keyup` listener on the search input.
+    - Batched and cached timestamp formatting (`UserDate.get()`) via `preloadNoteDates()` and `formattedDateCache` instead of issuing one call per note.
+    - Scoped the iframe `MutationObserver` (`watchSameOriginIframes()`) to inspect only newly added element nodes outside `#local-quicknote-root`, avoiding repeated full-document `querySelectorAll()` scans.
+  - Optimized user screenshot quota calculation in `screenshot_manager::create()` to join `{local_quicknote_notes}` and filter by `component`, `filearea`, `contextid`, and `filename <> '.'`, leveraging the composite `{files}` index.
+  - Reduced per-page hook overhead in `classes/hooks.php` by reusing `$PAGE->course`, caching the disk version from `version.php` in a static property, and deferring `plugin_needs_upgrading()` until after page context eligibility checks.
+  - Optimized bulk screenshot deletion and course deletion migration:
+    - Refactored `screenshot_manager::delete_for_select()` to query only `DISTINCT itemid` records that actually have stored files before calling `delete_area_files()`, avoiding N+1 calls on notes without screenshots.
+    - Updated `observers::course_deleted()` (when `preserve_on_course_delete` is enabled) to stream only `id` and `pagetitle` via `get_recordset()`.
+- **Tests**:
+  - Expanded `tests/observers_test.php` to verify preservation of `content`/`quote`, multiple notes and `pagetitle` edge cases (empty and already-prefixed titles), screenshot isolation across courses, and absence of N+1 queries in `delete_for_select()`.
+- **Packaging & Documentation**:
+  - Added `composer.json` for Moodle plugin metadata/tooling.
+  - Updated `README.md` with Moodle compatibility details and refined feature descriptions.
+  - Improved tag ref validation and bumped `camp-tools` to `v0.2.103` in `.github/workflows/camp-release.yml`.
+
 ## v0.15.1 (2026-11-26)
 
 - **Language & Terminology Standardization**:
