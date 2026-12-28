@@ -1,0 +1,32 @@
+{
+    "name": "matheu46/moodle-local_quicknote",
+    "description": "Moodle local plugin that lets students highlight quotes, write notes in a native sidebar drawer, and jump back to the original passage using text-fragment navigation.",
+    "type": "moodle-local",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/Matheu46/moodle-local_quicknote",
+    "keywords": [
+        "moodle",
+        "moodle-local",
+        "notes",
+        "highlights",
+        "annotations",
+        "quicknote",
+        "study"
+    ],
+    "authors": [
+        {
+            "name": "Matheus Mathias",
+            "homepage": "https://github.com/Matheu46"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/Matheu46/moodle-local_quicknote/issues",
+        "source": "https://github.com/Matheu46/moodle-local_quicknote"
+    },
+    "require": {
+        "composer/installers": "^1.0 || ^2.0"
+    },
+    "extra": {
+        "installer-name": "quicknote"
+    }
+}
