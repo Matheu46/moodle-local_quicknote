@@ -158,6 +158,15 @@ if ($perpage === 0) {
     $noterecords = $DB->get_records_sql($sql, $params, $page * $perpage, $perpage);
 }
 
+$noteids = [];
+foreach ($noterecords as $record) {
+    if (empty(trim($record->content)) && empty(trim($record->quote))) {
+        continue;
+    }
+    $noteids[] = (int) $record->id;
+}
+$screenshotsbynote = \local_quicknote\local\screenshot_manager::get_for_notes($noteids);
+
 $notes = [];
 foreach ($noterecords as $record) {
     // Only format notes with content or quote.
@@ -187,7 +196,7 @@ foreach ($noterecords as $record) {
         'url' => \local_quicknote\util::clean_url($record->url, true, true),
         'quote' => !empty($record->quote) ? $record->quote : null,
         'quoteurl' => \local_quicknote\util::clean_url($record->quoteurl, true, false),
-        'screenshots' => \local_quicknote\local\screenshot_manager::get_for_note((int) $record->id),
+        'screenshots' => $screenshotsbynote[(int) $record->id] ?? [],
     ];
 }
 
