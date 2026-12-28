@@ -2170,21 +2170,36 @@ define([
             }, 500);
         };
 
-        var findAndProcessIframes = function() {
-            var iframes = document.querySelectorAll('.h5p-iframe, iframe[id^="h5p-iframe-"]');
-            iframes.forEach(processIframe);
+        var H5P_IFRAME_SELECTOR = '.h5p-iframe, iframe[id^="h5p-iframe-"]';
+
+        var scanNodeForIframes = function(node) {
+            if (!node || node.nodeType !== Node.ELEMENT_NODE) {
+                return;
+            }
+            if (state && state.root && (node === state.root || state.root.contains(node))) {
+                return;
+            }
+            if (node.matches && node.matches(H5P_IFRAME_SELECTOR)) {
+                processIframe(node);
+                return;
+            }
+            if (node.firstElementChild) {
+                var iframes = node.querySelectorAll(H5P_IFRAME_SELECTOR);
+                iframes.forEach(processIframe);
+            }
         };
 
         // Initial scan.
-        findAndProcessIframes();
+        document.querySelectorAll(H5P_IFRAME_SELECTOR).forEach(processIframe);
 
-        // Watch for dynamically added iframes.
+        // Watch for dynamically added iframes by inspecting only added element nodes.
         var observer = new MutationObserver(function(mutations) {
-            mutations.forEach(function(mutation) {
-                if (mutation.addedNodes.length) {
-                    findAndProcessIframes();
+            for (var i = 0; i < mutations.length; i++) {
+                var addedNodes = mutations[i].addedNodes;
+                for (var j = 0; j < addedNodes.length; j++) {
+                    scanNodeForIframes(addedNodes[j]);
                 }
-            });
+            }
         });
 
         observer.observe(document.body, {childList: true, subtree: true});
