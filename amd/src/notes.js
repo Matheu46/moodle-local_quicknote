@@ -69,6 +69,8 @@ define([
     var activeVoiceBaseText = '';
     var voiceSilenceTimer = null;
     var backdropPromise = null;
+    var dateFormatPromise = null;
+    var formattedDateCache = {};
 
     var isSmallScreen = function() {
         var width = window.innerWidth;
@@ -268,28 +270,99 @@ define([
         return state.root.querySelector(SELECTORS.note + '[data-note-key="' + key + '"]');
     };
 
-    var setNoteStatus = function(noteEl, text, timestamp) {
+    var getDateFormat = function() {
+        if (!dateFormatPromise) {
+            dateFormatPromise = Str.get_string('strftimedatetimeshort', 'langconfig');
+        }
+        return dateFormatPromise;
+    };
+
+    var applyFormattedDatesToDom = function(timestamps) {
+        if (!state || !state.root || !timestamps.length) {
+            return;
+        }
+        var tsSet = {};
+        timestamps.forEach(function(ts) {
+            tsSet[ts] = true;
+        });
+
+        state.notes.forEach(function(note) {
+            if (!note.status && note.timemodified && tsSet[note.timemodified] && formattedDateCache[note.timemodified]) {
+                var noteEl = getNoteElementByKey(note.clientid);
+                var statusEl = noteEl ? noteEl.querySelector(SELECTORS.status) : null;
+                if (statusEl) {
+                    statusEl.textContent = state.strings.updatedlabel + ': ' + formattedDateCache[note.timemodified];
+                }
+            }
+        });
+    };
+
+    var preloadNoteDates = function(notes) {
+        var missing = [];
+        var seen = {};
+
+        (notes || []).forEach(function(note) {
+            var ts = note && note.timemodified;
+            if (!note.status && ts && !formattedDateCache[ts] && !seen[ts]) {
+                seen[ts] = true;
+                missing.push(ts);
+            }
+        });
+
+        if (!missing.length) {
+            return;
+        }
+
+        getDateFormat().then(function(format) {
+            var requests = missing.map(function(ts) {
+                return {
+                    timestamp: ts,
+                    format: format
+                };
+            });
+            return UserDate.get(requests);
+        }).then(function(dates) {
+            missing.forEach(function(ts, index) {
+                formattedDateCache[ts] = dates[index];
+            });
+            applyFormattedDatesToDom(missing);
+            return true;
+        }).catch(function() {
+            missing.forEach(function(ts) {
+                formattedDateCache[ts] = new Date(ts * 1000).toLocaleString();
+            });
+            applyFormattedDatesToDom(missing);
+        });
+    };
+
+    var setNoteStatus = function(noteEl, text, timestamp, skipFetch) {
         var statusEl = noteEl.querySelector(SELECTORS.status);
         if (statusEl) {
             if (text) {
                 statusEl.textContent = text;
             } else if (timestamp) {
-                Str.get_string('strftimedatetimeshort', 'langconfig').then(function(format) {
-                    return UserDate.get([{
-                        timestamp: timestamp,
-                        format: format
-                    }]);
-                }).then(function(dates) {
-                    var noteKey = noteEl.getAttribute('data-note-key');
-                    var note = getNoteByKey(noteKey);
-                    // Only update if the note hasn't changed its status while we were fetching the date
-                    if (note && !note.status && note.timemodified === timestamp) {
-                        statusEl.textContent = state.strings.updatedlabel + ': ' + dates[0];
-                    }
-                    return true;
-                }).catch(function() {
-                    statusEl.textContent = state.strings.updatedlabel + ': ' + new Date(timestamp * 1000).toLocaleString();
-                });
+                if (formattedDateCache[timestamp]) {
+                    statusEl.textContent = state.strings.updatedlabel + ': ' + formattedDateCache[timestamp];
+                } else if (!skipFetch) {
+                    getDateFormat().then(function(format) {
+                        return UserDate.get([{
+                            timestamp: timestamp,
+                            format: format
+                        }]);
+                    }).then(function(dates) {
+                        formattedDateCache[timestamp] = dates[0];
+                        var noteKey = noteEl.getAttribute('data-note-key');
+                        var note = getNoteByKey(noteKey);
+                        // Only update if the note hasn't changed its status while we were fetching the date
+                        if (note && !note.status && note.timemodified === timestamp) {
+                            statusEl.textContent = state.strings.updatedlabel + ': ' + dates[0];
+                        }
+                        return true;
+                    }).catch(function() {
+                        formattedDateCache[timestamp] = new Date(timestamp * 1000).toLocaleString();
+                        statusEl.textContent = state.strings.updatedlabel + ': ' + formattedDateCache[timestamp];
+                    });
+                }
             } else {
                 statusEl.textContent = '';
             }
@@ -877,7 +950,7 @@ define([
         }
     };
 
-    var updateNoteElement = function(note, noteEl, preservecontent) {
+    var updateNoteElement = function(note, noteEl, preservecontent, skipDateFetch) {
         var textarea = noteEl.querySelector(SELECTORS.textarea);
         var currentcontent = preservecontent && textarea ? textarea.value : note.content;
         var textareaid = 'local-quicknote-textarea-' + note.clientid;
@@ -904,7 +977,7 @@ define([
             deletebutton.setAttribute('data-noteid', note.id || 0);
         }
 
-        setNoteStatus(noteEl, note.status, note.timemodified);
+        setNoteStatus(noteEl, note.status, note.timemodified, skipDateFetch);
         renderScreenshots(noteEl, note);
         setNoteQuote(noteEl, note);
         setNoteLocation(noteEl, note.url, note.hasquote, note.pagetitle);
@@ -912,11 +985,11 @@ define([
         setNoteVoiceButton(noteEl, note);
     };
 
-    var createNoteElement = function(note) {
+    var createNoteElement = function(note, skipDateFetch) {
         var template = state.root.querySelector(SELECTORS.noteTemplate);
         var element = document.importNode(template.content.firstElementChild, true);
 
-        updateNoteElement(note, element, false);
+        updateNoteElement(note, element, false, skipDateFetch);
 
         return element;
     };
@@ -926,7 +999,13 @@ define([
     };
 
     var renderNoResultsState = function() {
-        getList().innerHTML = '<p class="local-quicknote__empty">' + escapeHtml(state.strings.noresultstext) + '</p>';
+        var list = getList();
+        if (!list.querySelector(SELECTORS.emptystate)) {
+            var emptyEl = document.createElement('p');
+            emptyEl.className = 'local-quicknote__empty';
+            emptyEl.textContent = state.strings.noresultstext || '';
+            list.appendChild(emptyEl);
+        }
     };
 
     var renderLoadingState = function() {
@@ -949,6 +1028,7 @@ define([
     var applyFilter = function() {
         var term = getSearchTerm();
         var visiblecount = 0;
+        var newlyVisible = [];
         var list = getList();
 
         if (!state.notes.length) {
@@ -962,6 +1042,9 @@ define([
             var matches = note && noteMatchesSearch(note, term);
 
             if (matches) {
+                if (noteEl.style.display === 'none') {
+                    newlyVisible.push(noteEl);
+                }
                 noteEl.style.display = '';
                 visiblecount += 1;
             } else {
@@ -970,15 +1053,25 @@ define([
         });
 
         var emptyState = list.querySelector(SELECTORS.emptystate);
-        if (emptyState) {
+        if (visiblecount > 0 && emptyState) {
             emptyState.remove();
+        } else if (!visiblecount) {
+            renderNoResultsState();
         }
 
-        if (!visiblecount) {
-            noteElements.forEach(function(n) {
-                n.style.display = 'none';
+        if (newlyVisible.length) {
+            window.requestAnimationFrame(function() {
+                newlyVisible.forEach(function(noteEl) {
+                    var textarea = noteEl.querySelector(SELECTORS.textarea);
+                    if (textarea) {
+                        autogrowTextarea(textarea);
+                    }
+                    var wrapper = noteEl.querySelector(SELECTORS.quotewrapper);
+                    if (wrapper && !wrapper.hasAttribute('hidden')) {
+                        updateQuoteCollapse(wrapper);
+                    }
+                });
             });
-            renderNoResultsState();
         }
     };
 
@@ -994,9 +1087,10 @@ define([
 
         list.innerHTML = '';
         state.notes.forEach(function(note) {
-            list.appendChild(createNoteElement(note));
+            list.appendChild(createNoteElement(note, true));
         });
 
+        preloadNoteDates(state.notes);
         applyFilter();
         autogrowAllTextareas();
         updateAllQuoteCollapses();
@@ -1971,12 +2065,6 @@ define([
                 });
             }, Promise.resolve());
         });
-        state.root.addEventListener('keyup', function(e) {
-            var search = e.target.closest(SELECTORS.search);
-            if (search) {
-                handleSearchInput();
-            }
-        });
 
         var handleSearchInput = function() {
             var term = getSearchTerm();
@@ -2004,19 +2092,7 @@ define([
                 return;
             }
 
-            renderNotes();
-
-            if (!term) {
-                var emptyState = getList().querySelector(SELECTORS.emptystate);
-                if (emptyState) {
-                    emptyState.remove();
-                }
-
-                var noteEls = getList().querySelectorAll(SELECTORS.note);
-                noteEls.forEach(function(n) {
-                    n.style.display = '';
-                });
-            }
+            applyFilter();
         };
 
         // Listen for highlight messages triggered inside iframes.
@@ -2094,21 +2170,36 @@ define([
             }, 500);
         };
 
-        var findAndProcessIframes = function() {
-            var iframes = document.querySelectorAll('.h5p-iframe, iframe[id^="h5p-iframe-"]');
-            iframes.forEach(processIframe);
+        var H5P_IFRAME_SELECTOR = '.h5p-iframe, iframe[id^="h5p-iframe-"]';
+
+        var scanNodeForIframes = function(node) {
+            if (!node || node.nodeType !== Node.ELEMENT_NODE) {
+                return;
+            }
+            if (state && state.root && (node === state.root || state.root.contains(node))) {
+                return;
+            }
+            if (node.matches && node.matches(H5P_IFRAME_SELECTOR)) {
+                processIframe(node);
+                return;
+            }
+            if (node.firstElementChild) {
+                var iframes = node.querySelectorAll(H5P_IFRAME_SELECTOR);
+                iframes.forEach(processIframe);
+            }
         };
 
         // Initial scan.
-        findAndProcessIframes();
+        document.querySelectorAll(H5P_IFRAME_SELECTOR).forEach(processIframe);
 
-        // Watch for dynamically added iframes.
+        // Watch for dynamically added iframes by inspecting only added element nodes.
         var observer = new MutationObserver(function(mutations) {
-            mutations.forEach(function(mutation) {
-                if (mutation.addedNodes.length) {
-                    findAndProcessIframes();
+            for (var i = 0; i < mutations.length; i++) {
+                var addedNodes = mutations[i].addedNodes;
+                for (var j = 0; j < addedNodes.length; j++) {
+                    scanNodeForIframes(addedNodes[j]);
                 }
-            });
+            }
         });
 
         observer.observe(document.body, {childList: true, subtree: true});

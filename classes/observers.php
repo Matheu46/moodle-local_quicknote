@@ -43,29 +43,28 @@ class observers {
 
         if ($preserve) {
             // Preserve notes by migrating them to General Notes (SITEID) and clearing broken links.
-            $notes = $DB->get_records('local_quicknote_notes', ['courseid' => $courseid]);
-            if ($notes) {
-                $coursename = $event->other['fullname'] ?? '';
-                foreach ($notes as $note) {
-                    $updatenote = new \stdClass();
-                    $updatenote->id = $note->id;
-                    $updatenote->courseid = SITEID;
-                    $updatenote->url = '';
-                    $updatenote->quoteurl = '';
-                    $updatenote->pagehash = '';
+            $rs = $DB->get_recordset('local_quicknote_notes', ['courseid' => $courseid], '', 'id, pagetitle');
+            $coursename = $event->other['fullname'] ?? '';
+            foreach ($rs as $note) {
+                $updatenote = new \stdClass();
+                $updatenote->id = $note->id;
+                $updatenote->courseid = SITEID;
+                $updatenote->url = '';
+                $updatenote->quoteurl = '';
+                $updatenote->pagehash = '';
 
-                    if (!empty($coursename)) {
-                        $prefix = '[' . $coursename . '] ';
-                        if (empty($note->pagetitle)) {
-                            $updatenote->pagetitle = '[' . $coursename . ']';
-                        } else if (strpos($note->pagetitle, $prefix) !== 0) {
-                            $updatenote->pagetitle = \core_text::substr($prefix . $note->pagetitle, 0, 255);
-                        }
+                if (!empty($coursename)) {
+                    $prefix = '[' . $coursename . '] ';
+                    if (empty($note->pagetitle)) {
+                        $updatenote->pagetitle = '[' . $coursename . ']';
+                    } else if (strpos($note->pagetitle, $prefix) !== 0) {
+                        $updatenote->pagetitle = \core_text::substr($prefix . $note->pagetitle, 0, 255);
                     }
-
-                    $DB->update_record('local_quicknote_notes', $updatenote);
                 }
+
+                $DB->update_record('local_quicknote_notes', $updatenote);
             }
+            $rs->close();
         } else {
             // Delete screenshots before deleting notes.
             \local_quicknote\local\screenshot_manager::delete_for_select(
