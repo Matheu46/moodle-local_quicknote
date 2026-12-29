@@ -371,6 +371,21 @@ define([
                 updateBulkVisuals();
             };
 
+            var performBulkDelete = function(count) {
+                var idsArray = Array.from(selectedNoteIds);
+                Repository.deleteNotes(idsArray).then(function() {
+                    selectedNoteIds.clear();
+                    submitSearch(true);
+                    return Str.get_string('bulkdelete_success', 'local_quicknote', count);
+                }).then(function(successMsg) {
+                    Notification.addNotification({
+                        message: successMsg,
+                        type: 'success'
+                    });
+                    return true;
+                }).catch(Notification.exception);
+            };
+
             var handleBulkDelete = function() {
                 var count = selectedNoteIds.size;
                 if (count === 0) {
@@ -390,18 +405,7 @@ define([
                         strings[2],
                         strings[3],
                         function() {
-                            var idsArray = Array.from(selectedNoteIds);
-                            Repository.deleteNotes(idsArray).then(function() {
-                                selectedNoteIds.clear();
-                                submitSearch(true);
-                                return Str.get_string('bulkdelete_success', 'local_quicknote', count);
-                            }).then(function(successMsg) {
-                                Notification.addNotification({
-                                    message: successMsg,
-                                    type: 'success'
-                                });
-                                return true;
-                            }).catch(Notification.exception);
+                            performBulkDelete(count);
                         }
                     );
                     return true;
@@ -420,6 +424,13 @@ define([
                 });
                 var currentIndex = allLinks.indexOf(screenshotLink);
                 Lightbox.show(gallery, Math.max(0, currentIndex));
+            };
+
+            var performScreenshotDelete = function(noteId, fileId) {
+                Repository.deleteScreenshot(Number(noteId), Number(fileId)).then(function() {
+                    submitSearch(true);
+                    return true;
+                }).catch(Notification.exception);
             };
 
             var handleScreenshotDelete = function(e, deleteScreenshotBtn) {
@@ -442,15 +453,22 @@ define([
                             strings[2],
                             strings[3],
                             function() {
-                                Repository.deleteScreenshot(Number(screenshotNoteId), Number(fileId)).then(function() {
-                                    submitSearch(true);
-                                    return true;
-                                }).catch(Notification.exception);
+                                performScreenshotDelete(screenshotNoteId, fileId);
                             }
                         );
                         return true;
                     }).catch(Notification.exception);
                 }
+            };
+
+            var performNoteDelete = function(deleteNoteId) {
+                Repository.deleteNote(deleteNoteId).then(function() {
+                    if (selectedNoteIds.has(parseInt(deleteNoteId, 10))) {
+                        selectedNoteIds.delete(parseInt(deleteNoteId, 10));
+                    }
+                    submitSearch(true);
+                    return true;
+                }).catch(Notification.exception);
             };
 
             var handleNoteDelete = function(e, deleteBtn) {
@@ -469,13 +487,7 @@ define([
                         strings[2],
                         strings[3],
                         function() {
-                            Repository.deleteNote(deleteNoteId).then(function() {
-                                if (selectedNoteIds.has(parseInt(deleteNoteId, 10))) {
-                                    selectedNoteIds.delete(parseInt(deleteNoteId, 10));
-                                }
-                                submitSearch(true);
-                                return true;
-                            }).catch(Notification.exception);
+                            performNoteDelete(deleteNoteId);
                         }
                     );
                     return true;
