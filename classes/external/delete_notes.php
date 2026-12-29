@@ -55,6 +55,9 @@ class delete_notes extends \core_external\external_api {
 
         $context = context_system::instance();
         self::validate_context($context);
+        if (isguestuser()) {
+            throw new \require_login_exception('Guests cannot use QuickNote');
+        }
         require_capability('local/quicknote:use', $context);
 
         $ids = $params['noteids'];

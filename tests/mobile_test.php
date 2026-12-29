@@ -35,8 +35,13 @@ final class mobile_test extends advanced_testcase {
     public function test_mobile_course_view_structure(): void {
         $this->resetAfterTest();
 
-        $courseid = 42;
-        $result = mobile::mobile_course_view(['courseid' => $courseid]);
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+
+        $result = mobile::mobile_course_view(['courseid' => $course->id]);
 
         $this->assertIsArray($result);
         $this->assertArrayHasKey('templates', $result);
@@ -44,7 +49,7 @@ final class mobile_test extends advanced_testcase {
         $this->assertArrayHasKey('otherdata', $result);
 
         // Verify otherdata contains courseid and deleteconfirm.
-        $this->assertEquals($courseid, $result['otherdata']['courseid']);
+        $this->assertEquals((int) $course->id, $result['otherdata']['courseid']);
         $this->assertArrayHasKey('deleteconfirm', $result['otherdata']);
         $this->assertEquals(
             get_string('note:delete_confirm', 'local_quicknote'),
@@ -57,14 +62,46 @@ final class mobile_test extends advanced_testcase {
     }
 
     /**
-     * Test mobile_course_view with default/missing arguments.
+     * Test mobile_course_view rejects missing or invalid courseid.
      */
-    public function test_mobile_course_view_default_args(): void {
+    public function test_mobile_course_view_invalid_courseid(): void {
         $this->resetAfterTest();
 
-        $result = mobile::mobile_course_view([]);
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
 
-        $this->assertEquals(0, $result['otherdata']['courseid']);
-        $this->assertNotEmpty($result['otherdata']['deleteconfirm']);
+        $this->expectException(\invalid_parameter_exception::class);
+        mobile::mobile_course_view([]);
+    }
+
+    /**
+     * Test mobile_course_view rejects guest users.
+     */
+    public function test_mobile_course_view_guest_rejected(): void {
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course();
+        $this->setGuestUser();
+
+        $this->expectException(\require_login_exception::class);
+        mobile::mobile_course_view(['courseid' => $course->id]);
+    }
+
+    /**
+     * Test mobile_course_view rejects courses where QuickNote is disabled.
+     */
+    public function test_mobile_course_view_disabled_course(): void {
+        $this->resetAfterTest();
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+
+        \local_quicknote\local\course_settings::set_course_enabled($course->id, 0);
+
+        $this->expectException(\moodle_exception::class);
+        mobile::mobile_course_view(['courseid' => $course->id]);
     }
 }

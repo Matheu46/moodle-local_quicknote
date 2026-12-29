@@ -52,6 +52,9 @@ class delete_screenshot extends \core_external\external_api {
 
         $context = context_system::instance();
         self::validate_context($context);
+        if (isguestuser()) {
+            throw new \require_login_exception('Guests cannot use QuickNote');
+        }
         require_capability('local/quicknote:use', $context);
 
         $note = $DB->get_record('local_quicknote_notes', [

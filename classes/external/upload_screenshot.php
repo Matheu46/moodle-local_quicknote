@@ -59,7 +59,15 @@ class upload_screenshot extends \core_external\external_api {
             'data' => $data,
         ]);
 
-        require_login();
+        $syscontext = context_system::instance();
+        self::validate_context($syscontext);
+        if (isguestuser()) {
+            throw new \require_login_exception('Guests cannot use QuickNote');
+        }
+
+        if (!get_config('local_quicknote', 'enable_screenshots')) {
+            throw new \moodle_exception('screenshot:disabled', 'local_quicknote');
+        }
 
         $note = $DB->get_record('local_quicknote_notes', [
             'id' => $params['noteid'],
@@ -67,10 +75,6 @@ class upload_screenshot extends \core_external\external_api {
         ], '*', MUST_EXIST);
 
         \local_quicknote\util::validate_note_access((int) $note->courseid, true);
-
-        if (!get_config('local_quicknote', 'enable_screenshots')) {
-            throw new \moodle_exception('screenshot:disabled', 'local_quicknote');
-        }
 
         return screenshot_manager::create($note, $params['filename'], $params['mimetype'], $params['data']);
     }
