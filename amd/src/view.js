@@ -382,7 +382,7 @@ define([
                     {key: 'bulkdeleteconfirm', component: 'local_quicknote'},
                     {key: 'delete', component: 'core'},
                     {key: 'cancel', component: 'core'}
-                ]).done(function(strings) {
+                ]).then(function(strings) {
                     var confirmMsg = strings[1].replace('{$a}', count);
                     Notification.confirm(
                         strings[0],
@@ -391,20 +391,21 @@ define([
                         strings[3],
                         function() {
                             var idsArray = Array.from(selectedNoteIds);
-                            Repository.deleteNotes(idsArray).done(function() {
+                            Repository.deleteNotes(idsArray).then(function() {
                                 selectedNoteIds.clear();
                                 submitSearch(true);
-
-                                Str.get_string('bulkdelete_success', 'local_quicknote', count).done(function(successMsg) {
-                                    Notification.addNotification({
-                                        message: successMsg,
-                                        type: 'success'
-                                    });
-                                }).fail(Notification.exception);
-                            }).fail(Notification.exception);
+                                return Str.get_string('bulkdelete_success', 'local_quicknote', count);
+                            }).then(function(successMsg) {
+                                Notification.addNotification({
+                                    message: successMsg,
+                                    type: 'success'
+                                });
+                                return true;
+                            }).catch(Notification.exception);
                         }
                     );
-                }).fail(Notification.exception);
+                    return true;
+                }).catch(Notification.exception);
             };
 
             var handleScreenshotLink = function(e, screenshotLink) {
@@ -434,19 +435,21 @@ define([
                         {key: 'screenshot:delete', component: 'local_quicknote'},
                         {key: 'delete', component: 'core'},
                         {key: 'cancel', component: 'core'}
-                    ]).done(function(strings) {
+                    ]).then(function(strings) {
                         Notification.confirm(
                             strings[0],
                             strings[1],
                             strings[2],
                             strings[3],
                             function() {
-                                Repository.deleteScreenshot(Number(screenshotNoteId), Number(fileId)).done(function() {
+                                Repository.deleteScreenshot(Number(screenshotNoteId), Number(fileId)).then(function() {
                                     submitSearch(true);
-                                }).fail(Notification.exception);
+                                    return true;
+                                }).catch(Notification.exception);
                             }
                         );
-                    }).fail(Notification.exception);
+                        return true;
+                    }).catch(Notification.exception);
                 }
             };
 
@@ -459,22 +462,24 @@ define([
                     {key: 'note:delete_confirm', component: 'local_quicknote'},
                     {key: 'delete', component: 'core'},
                     {key: 'cancel', component: 'core'}
-                ]).done(function(strings) {
+                ]).then(function(strings) {
                     Notification.confirm(
                         strings[0],
                         strings[1],
                         strings[2],
                         strings[3],
                         function() {
-                            Repository.deleteNote(deleteNoteId).done(function() {
+                            Repository.deleteNote(deleteNoteId).then(function() {
                                 if (selectedNoteIds.has(parseInt(deleteNoteId, 10))) {
                                     selectedNoteIds.delete(parseInt(deleteNoteId, 10));
                                 }
                                 submitSearch(true);
-                            }).fail(Notification.exception);
+                                return true;
+                            }).catch(Notification.exception);
                         }
                     );
-                }).fail(Notification.exception);
+                    return true;
+                }).catch(Notification.exception);
             };
 
             var updateCenterQuotes = function() {
@@ -579,8 +584,12 @@ define([
                 }
             });
 
+            var resizeTimer = null;
             window.addEventListener('resize', function() {
-                updateCenterQuotes();
+                window.clearTimeout(resizeTimer);
+                resizeTimer = window.setTimeout(function() {
+                    updateCenterQuotes();
+                }, 150);
             });
 
             updateCenterQuotes();

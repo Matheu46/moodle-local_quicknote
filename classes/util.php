@@ -444,7 +444,11 @@ class util {
             if ($path === '/course/section.php' && $urlcourseid > 0) {
                 $section = $DB->get_record('course_sections', ['id' => $urlcourseid], 'id, course, section, name');
                 if ($section && (int) $section->course === (int) $courseid) {
-                    $course = $DB->get_record('course', ['id' => $courseid]);
+                    try {
+                        $course = get_course($courseid);
+                    } catch (\dml_missing_record_exception $e) {
+                        $course = null;
+                    }
                     $coursename = $course ? format_string($course->fullname) : get_string('course');
                     $sectionname = $section->name ?
                         format_string($section->name) : (get_string('section') . ' ' . $section->section);
@@ -458,7 +462,11 @@ class util {
                     ];
                 }
             } else if ($urlcourseid === $courseid || ($urlcourseid === 0 && !empty($query['name']))) {
-                $course = $DB->get_record('course', ['id' => $courseid]);
+                try {
+                    $course = get_course($courseid);
+                } catch (\dml_missing_record_exception $e) {
+                    $course = null;
+                }
                 $coursename = $course ? format_string($course->fullname) : get_string('course');
                 $sectionnum = isset($query['section']) ? (int) $query['section'] : null;
                 if ($sectionnum !== null && $sectionnum > 0) {

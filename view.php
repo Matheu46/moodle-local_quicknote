@@ -127,20 +127,17 @@ if (!empty($noteids)) {
     $params = array_merge($params, $inparams);
 }
 
-$sqlorder = " ORDER BY qn.timemodified DESC";
-
-$sqlcount = "SELECT COUNT(qn.id) " . $sqlfrom;
-$totalcount = $DB->count_records_sql($sqlcount, $params);
-
-$sql = "SELECT qn.id, qn.content, qn.url, qn.pagehash, qn.pagetitle, qn.quote, qn.quoteurl, qn.timemodified,
+$sqlselect = "SELECT qn.id, qn.content, qn.url, qn.pagehash, qn.pagetitle, qn.quote, qn.quoteurl, qn.timemodified,
                c.fullname as coursefullname, c.id as courseid
-        " . $sqlfrom . $sqlorder;
+        " . $sqlfrom;
 
-// If export, process immediately with recordset to save memory.
+// If export, group by course so exporter headings are not repeated and process with a recordset.
 if ($export === 'pdf' || $export === 'md') {
-    $rs = $DB->get_recordset_sql($sql, $params);
+    $exportsql = $sqlselect . " ORDER BY c.fullname ASC, qn.courseid ASC, qn.timemodified DESC";
+    $rs = $DB->get_recordset_sql($exportsql, $params);
 
     if ($export === 'pdf') {
+        \core_php_time_limit::raise();
         $pdfcontent = \local_quicknote\output\exporter::export_to_pdf($rs);
         header('Content-Type: application/pdf');
         header('Content-Disposition: attachment; filename="my_quicknotes.pdf"');
@@ -156,6 +153,11 @@ if ($export === 'pdf' || $export === 'md') {
         die();
     }
 }
+
+$sqlcount = "SELECT COUNT(qn.id) " . $sqlfrom;
+$totalcount = $DB->count_records_sql($sqlcount, $params);
+
+$sql = $sqlselect . " ORDER BY qn.timemodified DESC";
 
 // Execute query for web view.
 if ($perpage === 0) {
