@@ -62,16 +62,25 @@ final class screenshot_manager {
             throw new \moodle_exception('error:invalidmimetype', 'local_quicknote');
         }
 
+        $maxbytes = get_config('local_quicknote', 'max_bytes');
+        if ($maxbytes === false) {
+            $maxbytes = self::DEFAULT_MAX_BYTES;
+        }
+        $maxbytes = (int) $maxbytes;
+        if ($maxbytes > 0) {
+            $maxbase64len = (int) ceil($maxbytes * 4 / 3) + 4;
+            if (strlen($base64) > $maxbase64len) {
+                $mb = round($maxbytes / 1048576, 2) . ' MB';
+                throw new \moodle_exception('error:maxbytes', 'local_quicknote', '', $mb);
+            }
+        }
+
         $content = base64_decode($base64, true);
         if ($content === false || $content === '') {
             throw new \moodle_exception('error:invaliddata', 'local_quicknote');
         }
 
-        $maxbytes = get_config('local_quicknote', 'max_bytes');
-        if ($maxbytes === false) {
-            $maxbytes = self::DEFAULT_MAX_BYTES;
-        }
-        if (strlen($content) > $maxbytes) {
+        if ($maxbytes > 0 && strlen($content) > $maxbytes) {
             $mb = round($maxbytes / 1048576, 2) . ' MB';
             throw new \moodle_exception('error:maxbytes', 'local_quicknote', '', $mb);
         }
@@ -90,62 +99,72 @@ final class screenshot_manager {
 
         $fs = get_file_storage();
         $contextid = context_system::instance()->id;
-        $files = $fs->get_area_files($contextid, 'local_quicknote', self::FILEAREA, $note->id, 'id', false);
-
-        $maxfiles = get_config('local_quicknote', 'max_files_per_note');
-        if ($maxfiles === false) {
-            $maxfiles = self::DEFAULT_MAX_FILES_PER_NOTE;
-        }
-        if (count($files) >= $maxfiles) {
-            throw new \moodle_exception('error:maxfiles', 'local_quicknote');
+        $lockfactory = \core\lock\lock_config::get_lock_factory('local_quicknote_upload');
+        $lock = $lockfactory->get_lock('user_' . (int) $note->userid, 10);
+        if (!$lock) {
+            throw new \moodle_exception('locktimeout');
         }
 
-        $userquota = get_config('local_quicknote', 'user_quota');
-        if ($userquota === false) {
-            $userquota = self::DEFAULT_USER_QUOTA;
-        }
-        $userquota = (int) $userquota;
-        if ($userquota > 0) {
-            global $DB;
-            $used = (int) $DB->get_field_sql(
-                "SELECT COALESCE(SUM(f.filesize), 0)
-                   FROM {files} f
-                   JOIN {local_quicknote_notes} qn ON qn.id = f.itemid
-                  WHERE f.component = :component
-                    AND f.filearea = :filearea
-                    AND f.contextid = :contextid
-                    AND f.filename <> '.'
-                    AND qn.userid = :userid",
-                [
-                    'component' => 'local_quicknote',
-                    'filearea' => self::FILEAREA,
-                    'contextid' => $contextid,
-                    'userid' => (int) $note->userid,
-                ]
-            );
-            if ($used + strlen($content) > $userquota) {
-                $quotamb = round($userquota / 1048576, 2) . ' MB';
-                throw new \moodle_exception('error:quotaexceeded', 'local_quicknote', '', $quotamb);
+        try {
+            $files = $fs->get_area_files($contextid, 'local_quicknote', self::FILEAREA, $note->id, 'id', false);
+
+            $maxfiles = get_config('local_quicknote', 'max_files_per_note');
+            if ($maxfiles === false) {
+                $maxfiles = self::DEFAULT_MAX_FILES_PER_NOTE;
             }
-        }
+            if (count($files) >= $maxfiles) {
+                throw new \moodle_exception('error:maxfiles', 'local_quicknote');
+            }
 
-        $basename = clean_param(pathinfo($filename, PATHINFO_FILENAME), PARAM_FILE);
-        if ($basename === '' || $basename === '.') {
-            $basename = 'screenshot';
-        }
-        $storedname = $basename . '-' . gmdate('Ymd-His') . '-' . random_string(6) . '.' . self::TYPES[$mimetype];
-        $file = $fs->create_file_from_string([
-            'contextid' => $contextid,
-            'component' => 'local_quicknote',
-            'filearea' => self::FILEAREA,
-            'itemid' => (int) $note->id,
-            'filepath' => '/',
-            'filename' => $storedname,
-            'userid' => (int) $note->userid,
-            'source' => $filename,
-        ], $content);
+            $userquota = get_config('local_quicknote', 'user_quota');
+            if ($userquota === false) {
+                $userquota = self::DEFAULT_USER_QUOTA;
+            }
+            $userquota = (int) $userquota;
+            if ($userquota > 0) {
+                global $DB;
+                $used = (int) $DB->get_field_sql(
+                    "SELECT COALESCE(SUM(f.filesize), 0)
+                       FROM {files} f
+                       JOIN {local_quicknote_notes} qn ON qn.id = f.itemid
+                      WHERE f.component = :component
+                        AND f.filearea = :filearea
+                        AND f.contextid = :contextid
+                        AND f.filename <> '.'
+                        AND qn.userid = :userid",
+                    [
+                        'component' => 'local_quicknote',
+                        'filearea' => self::FILEAREA,
+                        'contextid' => $contextid,
+                        'userid' => (int) $note->userid,
+                    ]
+                );
+                if ($used + strlen($content) > $userquota) {
+                    $quotamb = round($userquota / 1048576, 2) . ' MB';
+                    throw new \moodle_exception('error:quotaexceeded', 'local_quicknote', '', $quotamb);
+                }
+            }
 
-        return self::export_file($file);
+            $basename = clean_param(pathinfo($filename, PATHINFO_FILENAME), PARAM_FILE);
+            if ($basename === '' || $basename === '.') {
+                $basename = 'screenshot';
+            }
+            $storedname = $basename . '-' . gmdate('Ymd-His') . '-' . random_string(6) . '.' . self::TYPES[$mimetype];
+            $file = $fs->create_file_from_string([
+                'contextid' => $contextid,
+                'component' => 'local_quicknote',
+                'filearea' => self::FILEAREA,
+                'itemid' => (int) $note->id,
+                'filepath' => '/',
+                'filename' => $storedname,
+                'userid' => (int) $note->userid,
+                'source' => $filename,
+            ], $content);
+
+            return self::export_file($file);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
