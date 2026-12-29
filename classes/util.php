@@ -321,7 +321,7 @@ class util {
     public static function resolve_course_page_info(?string $url, int $courseid): array {
         global $DB;
 
-        $cleanurl = self::clean_url($url, false, true);
+        $cleanurl = self::clean_url($url, true, true);
         if ($cleanurl === null || $cleanurl === '') {
             return [
                 'label' => get_string('report:untitledpage', 'local_quicknote'),

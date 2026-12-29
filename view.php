@@ -36,6 +36,9 @@ require_capability('local/quicknote:use', $context);
 $coursefilter = optional_param('coursefilter', 0, PARAM_INT);
 $searchterm = optional_param('searchterm', '', PARAM_TEXT);
 $export = optional_param('export', '', PARAM_ALPHA);
+if ($export === 'pdf' || $export === 'md') {
+    require_sesskey();
+}
 $noteids = optional_param_array('noteids', [], PARAM_INT);
 $page = optional_param('page', 0, PARAM_INT);
 $perpage = get_config('local_quicknote', 'perpage');
@@ -73,7 +76,10 @@ if ($usercourses) {
         if ($c->id == SITEID) {
             $coursename = get_string('general_notes', 'local_quicknote');
         } else {
-            $coursename = format_string($c->fullname, true, ['context' => context_course::instance($c->id)]);
+            $coursename = format_string($c->fullname, true, [
+                'context' => context_course::instance($c->id),
+                'escape' => false,
+            ]);
         }
 
         $courses[] = [
@@ -180,10 +186,10 @@ foreach ($noterecords as $record) {
 
     $coursefullname = ($record->courseid == SITEID) ?
         get_string('general_notes', 'local_quicknote') :
-        format_string($record->coursefullname, true, ['context' => $notecontext]);
+        format_string($record->coursefullname, true, ['context' => $notecontext, 'escape' => false]);
 
     $pagetitle = !empty($record->pagetitle) ?
-        format_string($record->pagetitle, true, ['context' => $notecontext]) :
+        format_string($record->pagetitle, true, ['context' => $notecontext, 'escape' => false]) :
         null;
 
     // Prepare variables for the template. Mustache escapes standard tags {{ }} automatically.
@@ -208,8 +214,8 @@ if ($perpage > 0) {
 }
 
 // Prepare export URLs.
-$exportmdurl = (new moodle_url($url, ['export' => 'md']))->out(false);
-$exportpdfurl = (new moodle_url($url, ['export' => 'pdf']))->out(false);
+$exportmdurl = (new moodle_url($url, ['export' => 'md', 'sesskey' => sesskey()]))->out(false);
+$exportpdfurl = (new moodle_url($url, ['export' => 'pdf', 'sesskey' => sesskey()]))->out(false);
 
 // Prepare template context.
 $templatecontext = [

@@ -295,7 +295,9 @@ final class util_test extends advanced_testcase {
     }
 
     public function test_resolve_course_page_info(): void {
+        global $CFG;
         $this->resetAfterTest();
+        $wwwroot = rtrim($CFG->wwwroot, '/');
         $generator = $this->getDataGenerator();
         $course1 = $generator->create_course(['fullname' => 'Course 101']);
         $course2 = $generator->create_course(['fullname' => 'Course 202']);
@@ -303,11 +305,11 @@ final class util_test extends advanced_testcase {
         $page1 = $generator->create_module('page', ['course' => $course1->id, 'name' => 'Lesson Alpha']);
         $page2 = $generator->create_module('page', ['course' => $course2->id, 'name' => 'Lesson Beta']);
 
-        // 1. Valid course module in target course.
+        // 1. Valid course module in target course (rebased to $CFG->wwwroot).
         $validurl = 'https://example.com/mod/page/view.php?id=' . $page1->cmid . '&extra=1#:~:text=hi';
         $info = \local_quicknote\util::resolve_course_page_info($validurl, (int) $course1->id);
         $this->assertEquals('Lesson Alpha', $info['label']);
-        $this->assertEquals('https://example.com/mod/page/view.php?extra=1&id=' . $page1->cmid, $info['linkurl']);
+        $this->assertEquals($wwwroot . '/mod/page/view.php?extra=1&id=' . $page1->cmid, $info['linkurl']);
 
         // 2. Course module belonging to another course.
         $crossurl = 'https://example.com/mod/page/view.php?id=' . $page2->cmid;
@@ -315,11 +317,11 @@ final class util_test extends advanced_testcase {
         $this->assertEquals('/mod/page/view.php', $crossinfo['label']);
         $this->assertNull($crossinfo['linkurl']);
 
-        // 3. Course main page.
+        // 3. Course main page (rebased to $CFG->wwwroot).
         $courseurl = 'https://example.com/course/view.php?id=' . $course1->id;
         $courseinfo = \local_quicknote\util::resolve_course_page_info($courseurl, (int) $course1->id);
         $this->assertEquals('Course 101', $courseinfo['label']);
-        $this->assertEquals($courseurl, $courseinfo['linkurl']);
+        $this->assertEquals($wwwroot . '/course/view.php?id=' . $course1->id, $courseinfo['linkurl']);
 
         // 4. Same-site arbitrary page (e.g. /user/edit.php).
         $userurl = 'https://example.com/user/edit.php';
@@ -338,19 +340,19 @@ final class util_test extends advanced_testcase {
         $forumurl = 'https://example.com/mod/forum/discuss.php?d=' . $discussion->id;
         $foruminfo = \local_quicknote\util::resolve_course_page_info($forumurl, (int) $course1->id);
         $this->assertEquals('General News > First Topic', $foruminfo['label']);
-        $this->assertEquals($forumurl, $foruminfo['linkurl']);
+        $this->assertEquals($wwwroot . '/mod/forum/discuss.php?d=' . $discussion->id, $foruminfo['linkurl']);
 
         // 6. Module page with anchor fragment.
         $anchorurl = 'https://example.com/mod/page/view.php?id=' . $page1->cmid . '#part2';
         $anchorinfo = \local_quicknote\util::resolve_course_page_info($anchorurl, (int) $course1->id);
         $this->assertEquals('Lesson Alpha (#part2)', $anchorinfo['label']);
-        $this->assertEquals($anchorurl, $anchorinfo['linkurl']);
+        $this->assertEquals($wwwroot . '/mod/page/view.php?id=' . $page1->cmid . '#part2', $anchorinfo['linkurl']);
 
         // 7. Course section URL.
         $sectionurl = 'https://example.com/course/view.php?id=' . $course1->id . '&section=1';
         $sectioninfo = \local_quicknote\util::resolve_course_page_info($sectionurl, (int) $course1->id);
         $this->assertEquals('Course 101 (' . get_string('section') . ' 1)', $sectioninfo['label']);
-        $this->assertEquals($sectionurl, $sectioninfo['linkurl']);
+        $this->assertEquals($wwwroot . '/course/view.php?id=' . $course1->id . '&section=1', $sectioninfo['linkurl']);
 
         // 8. Book chapters.
         $book = $generator->create_module('book', ['course' => $course1->id, 'name' => 'Study Guide']);
@@ -366,12 +368,25 @@ final class util_test extends advanced_testcase {
 
         $this->assertEquals('Study Guide > Welcome', $chap1info['label']);
         $this->assertEquals('Study Guide > Getting Started', $chap2info['label']);
-        $this->assertEquals($chap1url, $chap1info['linkurl']);
-        $this->assertEquals($chap2url, $chap2info['linkurl']);
+        $this->assertEquals(
+            $wwwroot . '/mod/book/view.php?chapterid=' . $chap1->id . '&id=' . $book->cmid,
+            $chap1info['linkurl']
+        );
+        $this->assertEquals(
+            $wwwroot . '/mod/book/view.php?chapterid=' . $chap2->id . '&id=' . $book->cmid,
+            $chap2info['linkurl']
+        );
 
         // 9. Empty / null / invalid URL.
         $emptyinfo = \local_quicknote\util::resolve_course_page_info(null, (int) $course1->id);
         $this->assertEquals(get_string('report:untitledpage', 'local_quicknote'), $emptyinfo['label']);
         $this->assertNull($emptyinfo['linkurl']);
+
+        // 10. External host with matching course path is always rebased to $CFG->wwwroot (no open redirect).
+        $spoofedurl = 'https://evil.example/mod/page/view.php?id=' . $page1->cmid;
+        $spoofedinfo = \local_quicknote\util::resolve_course_page_info($spoofedurl, (int) $course1->id);
+        $this->assertEquals('Lesson Alpha', $spoofedinfo['label']);
+        $this->assertStringStartsWith($wwwroot . '/', $spoofedinfo['linkurl']);
+        $this->assertStringNotContainsString('evil.example', $spoofedinfo['linkurl']);
     }
 }

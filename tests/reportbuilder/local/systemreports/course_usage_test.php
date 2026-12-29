@@ -94,8 +94,9 @@ final class course_usage_test extends \advanced_testcase {
      * Test teacher sees aggregated, anonymous usage per page scoped only to their course.
      */
     public function test_teacher_sees_aggregated_course_usage(): void {
-        global $PAGE;
+        global $CFG, $PAGE;
         $this->resetAfterTest();
+        $wwwroot = rtrim($CFG->wwwroot, '/');
 
         $generator = $this->getDataGenerator();
         $coursea = $generator->create_course(['fullname' => 'Course A']);
@@ -186,10 +187,10 @@ final class course_usage_test extends \advanced_testcase {
         $rows = $this->extract_table_rows($output);
         $this->assertCount(2, $rows);
 
-        $this->assertEquals('https://example.com/mod/page/view.php?id=' . $page1->cmid, $rows[0]['href']);
+        $this->assertEquals($wwwroot . '/mod/page/view.php?id=' . $page1->cmid, $rows[0]['href']);
         $this->assertEquals(['Chapter 1', '3', '2', userdate(1710000300)], $rows[0]['cells']);
 
-        $this->assertEquals('https://example.com/mod/page/view.php?id=' . $page2->cmid, $rows[1]['href']);
+        $this->assertEquals($wwwroot . '/mod/page/view.php?id=' . $page2->cmid, $rows[1]['href']);
         $this->assertEquals(['Chapter 2', '1', '1', userdate(1710000500)], $rows[1]['cells']);
     }
 

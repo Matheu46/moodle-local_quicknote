@@ -33,7 +33,12 @@ class mobile {
     public static function mobile_course_view($args) {
         global $OUTPUT;
 
-        $courseid = $args['courseid'] ?? 0;
+        $courseid = clean_param($args['courseid'] ?? 0, PARAM_INT);
+        if ($courseid <= 0) {
+            throw new \invalid_parameter_exception('Invalid course id.');
+        }
+
+        $course = \local_quicknote\util::validate_note_access($courseid);
 
         $js = file_get_contents(__DIR__ . '/mobile.js');
 
@@ -46,7 +51,7 @@ class mobile {
             ],
             'javascript' => $js,
             'otherdata' => [
-                'courseid' => $courseid,
+                'courseid' => (int) $course->id,
                 'deleteconfirm' => get_string('note:delete_confirm', 'local_quicknote'),
             ],
         ];
