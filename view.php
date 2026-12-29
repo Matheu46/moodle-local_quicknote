@@ -36,6 +36,9 @@ require_capability('local/quicknote:use', $context);
 $coursefilter = optional_param('coursefilter', 0, PARAM_INT);
 $searchterm = optional_param('searchterm', '', PARAM_TEXT);
 $export = optional_param('export', '', PARAM_ALPHA);
+if ($export === 'pdf' || $export === 'md') {
+    require_sesskey();
+}
 $noteids = optional_param_array('noteids', [], PARAM_INT);
 $page = optional_param('page', 0, PARAM_INT);
 $perpage = get_config('local_quicknote', 'perpage');
@@ -211,8 +214,8 @@ if ($perpage > 0) {
 }
 
 // Prepare export URLs.
-$exportmdurl = (new moodle_url($url, ['export' => 'md']))->out(false);
-$exportpdfurl = (new moodle_url($url, ['export' => 'pdf']))->out(false);
+$exportmdurl = (new moodle_url($url, ['export' => 'md', 'sesskey' => sesskey()]))->out(false);
+$exportpdfurl = (new moodle_url($url, ['export' => 'pdf', 'sesskey' => sesskey()]))->out(false);
 
 // Prepare template context.
 $templatecontext = [
