@@ -230,4 +230,94 @@ final class exporter_test extends advanced_testcase {
         $this->assertStringContainsString('export=md', $mdurl);
         $this->assertStringContainsString('coursefilter=123', $mdurl);
     }
+
+    /**
+     * Test apply_cjk_fonts wraps Chinese, Japanese, and Korean runs without corrupting HTML tags or other scripts.
+     */
+    public function test_apply_cjk_fonts(): void {
+        // Plain Latin and Arabic text should pass through untouched.
+        $this->assertEquals('Olá mundo', exporter::apply_cjk_fonts('Olá mundo'));
+        $this->assertEquals('مرحبا بالعالم', exporter::apply_cjk_fonts('مرحبا بالعالم'));
+
+        // Simplified Chinese wrapped in stsongstdlight while preserving surrounding HTML tags.
+        $zh = exporter::apply_cjk_fonts('<p>Nota: 你好世界!</p>');
+        $this->assertEquals('<p>Nota: <span style="font-family: stsongstdlight;">你好世界</span>!</p>', $zh);
+
+        // Japanese Kana + Kanji wrapped in kozgopromedium.
+        $ja = exporter::apply_cjk_fonts('日本語のテスト');
+        $this->assertEquals('<span style="font-family: kozgopromedium;">日本語のテスト</span>', $ja);
+
+        // Korean Hangul wrapped in hysmyeongjostdmedium.
+        $ko = exporter::apply_cjk_fonts('한국어');
+        $this->assertEquals('<span style="font-family: hysmyeongjostdmedium;">한국어</span>', $ko);
+    }
+
+    /**
+     * Test RTL text detection for Arabic, Hebrew, and LTR scripts.
+     */
+    public function test_is_rtl_text(): void {
+        $this->assertTrue(exporter::is_rtl_text('مرحبا بالعالم'));
+        $this->assertTrue(exporter::is_rtl_text('123 שלום עולם'));
+        $this->assertFalse(exporter::is_rtl_text('Hello مرحبا'));
+        $this->assertFalse(exporter::is_rtl_text('Estudando 中文'));
+        $this->assertFalse(exporter::is_rtl_text(''));
+        $this->assertFalse(exporter::is_rtl_text(null));
+    }
+
+    /**
+     * Test exporting multilingual notes (Chinese, Japanese, Korean, Arabic, Latin) to PDF embeds CJK/Unicode fonts.
+     */
+    public function test_export_to_pdf_multilingual_and_rtl(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['fullname' => '中文课程 / Arabic & Português']);
+        $user = $generator->create_user();
+
+        $notes = [
+            [
+                'content' => 'Estudando chinês: 你好世界，这是一个测试。',
+                'quote' => '学习汉语很有趣',
+            ],
+            [
+                'content' => '日本語のメモと한국어 메모',
+                'quote' => '',
+            ],
+            [
+                'content' => 'مرحبا بالعالم — ملاحظة باللغة العربية',
+                'quote' => 'هذا اقتباس باللغة العربية',
+            ],
+        ];
+
+        $now = time();
+        foreach ($notes as $item) {
+            $DB->insert_record('local_quicknote_notes', (object) [
+                'userid' => $user->id,
+                'courseid' => $course->id,
+                'content' => $item['content'],
+                'quote' => $item['quote'],
+                'quoteurl' => '',
+                'url' => 'http://example.com/course/view.php?id=' . $course->id,
+                'timecreated' => $now,
+                'timemodified' => $now,
+            ]);
+        }
+
+        $sql = "SELECT qn.id, qn.content, qn.url, qn.quote, qn.quoteurl, qn.timemodified,
+                       c.fullname as coursefullname, c.id as courseid
+                FROM {local_quicknote_notes} qn
+                JOIN {course} c ON c.id = qn.courseid
+                WHERE qn.userid = :userid";
+        $rs = $DB->get_recordset_sql($sql, ['userid' => $user->id]);
+
+        $pdf = exporter::export_to_pdf($rs);
+
+        $this->assertStringStartsWith('%PDF', $pdf);
+        // Verify Unicode base font (FreeSerif, covering Arabic/Hebrew/Latin/etc.) and bundled CJK fonts are embedded.
+        $this->assertStringContainsString('FreeSerif', $pdf);
+        $this->assertStringContainsString('STSongStd-Light', $pdf);
+        $this->assertStringContainsString('KozGoPro-Medium', $pdf);
+        $this->assertStringContainsString('HYSMyeongJoStd-Medium', $pdf);
+    }
 }
