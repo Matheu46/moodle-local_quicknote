@@ -400,15 +400,15 @@ final class hooks_test extends \advanced_testcase {
     }
 
     /**
-     * Test view template renders pre-formatted strings without double escaping.
+     * Test view template escapes strings safely without double escaping.
      */
     public function test_view_template_does_not_double_escape_formatted_strings(): void {
         global $OUTPUT;
         $this->resetAfterTest();
 
-        // The format_string() function produces HTML entities like &amp; for '&'.
-        $formattedcourse = format_string('Math & Physics');
-        $formattedpage = format_string('Atoms & Molecules');
+        // Pass unescaped format_string() output so Mustache {{ }} escapes once safely for both text and attributes.
+        $formattedcourse = format_string('Math & "Physics"', true, ['escape' => false]);
+        $formattedpage = format_string('Atoms & "Molecules"', true, ['escape' => false]);
 
         $context = [
             'filterbycourse' => 'Filter by course',
@@ -435,13 +435,16 @@ final class hooks_test extends \advanced_testcase {
 
         $html = $OUTPUT->render_from_template('local_quicknote/view', $context);
 
-        // Course filter option should not be double-escaped.
-        $this->assertStringContainsString('<option value="10" >' . $formattedcourse . '</option>', $html);
+        $expectedcourse = 'Math &amp; &quot;Physics&quot;';
+        $expectedpage = 'Atoms &amp; &quot;Molecules&quot;';
+
+        // Course filter option should be escaped once and not double-escaped.
+        $this->assertStringContainsString('<option value="10" >' . $expectedcourse . '</option>', $html);
         $this->assertStringNotContainsString('&amp;amp;', $html);
 
-        // Course full name and page title on cards should not be double-escaped.
-        $this->assertStringContainsString('title="' . $formattedcourse . '">' . $formattedcourse . '</div>', $html);
-        $this->assertStringContainsString('title="' . $formattedpage . '">' . $formattedpage . '</div>', $html);
+        // Course full name and page title on cards should be safely escaped in title attributes and text.
+        $this->assertStringContainsString('title="' . $expectedcourse . '">' . $expectedcourse . '</div>', $html);
+        $this->assertStringContainsString('title="' . $expectedpage . '">' . $expectedpage . '</div>', $html);
 
         // User note content MUST be escaped for XSS safety.
         $this->assertStringContainsString('&lt; 2 &amp; 3 &gt;', $html);

@@ -73,7 +73,10 @@ if ($usercourses) {
         if ($c->id == SITEID) {
             $coursename = get_string('general_notes', 'local_quicknote');
         } else {
-            $coursename = format_string($c->fullname, true, ['context' => context_course::instance($c->id)]);
+            $coursename = format_string($c->fullname, true, [
+                'context' => context_course::instance($c->id),
+                'escape' => false,
+            ]);
         }
 
         $courses[] = [
@@ -180,10 +183,10 @@ foreach ($noterecords as $record) {
 
     $coursefullname = ($record->courseid == SITEID) ?
         get_string('general_notes', 'local_quicknote') :
-        format_string($record->coursefullname, true, ['context' => $notecontext]);
+        format_string($record->coursefullname, true, ['context' => $notecontext, 'escape' => false]);
 
     $pagetitle = !empty($record->pagetitle) ?
-        format_string($record->pagetitle, true, ['context' => $notecontext]) :
+        format_string($record->pagetitle, true, ['context' => $notecontext, 'escape' => false]) :
         null;
 
     // Prepare variables for the template. Mustache escapes standard tags {{ }} automatically.

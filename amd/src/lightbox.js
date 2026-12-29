@@ -89,6 +89,104 @@ define(['core/str'], function(Str) {
         }
     };
 
+    var createIconButton = function(className, label, iconClass, includeTitle) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = className;
+        button.setAttribute('aria-label', label);
+        if (includeTitle) {
+            button.setAttribute('title', label);
+        }
+
+        var icon = document.createElement('i');
+        icon.className = iconClass;
+        icon.setAttribute('aria-hidden', 'true');
+        button.appendChild(icon);
+
+        return button;
+    };
+
+    var buildLightboxDom = function() {
+        lightbox = document.createElement('div');
+        lightbox.className = 'local-quicknote__lightbox';
+
+        var content = document.createElement('div');
+        content.className = 'local-quicknote__lightbox-content';
+
+        var actions = document.createElement('div');
+        actions.className = 'local-quicknote__lightbox-actions';
+        actions.appendChild(createIconButton(
+            'local-quicknote__lightbox-download',
+            stringsCache.download,
+            'fa fa-download',
+            true
+        ));
+        actions.appendChild(createIconButton(
+            'local-quicknote__lightbox-close',
+            stringsCache.close,
+            'fa-solid fa-xmark',
+            true
+        ));
+
+        var prevBtn = createIconButton(
+            'local-quicknote__lightbox-prev',
+            stringsCache.previous,
+            'fa fa-chevron-left',
+            false
+        );
+        var nextBtn = createIconButton(
+            'local-quicknote__lightbox-next',
+            stringsCache.next,
+            'fa fa-chevron-right',
+            false
+        );
+
+        var img = document.createElement('img');
+        img.className = 'local-quicknote__lightbox-img';
+        img.src = '';
+        img.alt = '';
+
+        content.appendChild(actions);
+        content.appendChild(prevBtn);
+        content.appendChild(nextBtn);
+        content.appendChild(img);
+        lightbox.appendChild(content);
+        document.body.appendChild(lightbox);
+
+        lightbox.addEventListener('click', function(e) {
+            if (e.target.closest('.local-quicknote__lightbox-close')) {
+                closeLightbox();
+            } else if (e.target.closest('.local-quicknote__lightbox-download')) {
+                downloadImage();
+            } else if (e.target.closest('.local-quicknote__lightbox-prev')) {
+                navigate(-1);
+            } else if (e.target.closest('.local-quicknote__lightbox-next')) {
+                navigate(1);
+            } else if (e.target === lightbox) {
+                closeLightbox();
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (!lightbox.classList.contains('is-open')) {
+                return;
+            }
+            if (e.key === 'Escape') {
+                closeLightbox();
+            } else if (e.key === 'ArrowLeft') {
+                navigate(-1);
+            } else if (e.key === 'ArrowRight') {
+                navigate(1);
+            }
+        });
+    };
+
+    var openLightbox = function() {
+        updateImage();
+        void lightbox.offsetWidth; // Force reflow
+        lightbox.classList.add('is-open');
+    };
+
     return {
         show: function(gallery, startIndex) {
             if (!Array.isArray(gallery)) {
@@ -106,75 +204,23 @@ define(['core/str'], function(Str) {
                     {key: 'previous', component: 'core'},
                     {key: 'next', component: 'core'},
                     {key: 'screenshot:attachment', component: 'local_quicknote'}
-                ]).done(function(strings) {
+                ]).then(function(strings) {
                     stringsCache.download = strings[0];
                     stringsCache.close = strings[1];
                     stringsCache.previous = strings[2];
                     stringsCache.next = strings[3];
                     stringsCache.screenshot = strings[4];
 
-                    lightbox = document.createElement('div');
-                    lightbox.className = 'local-quicknote__lightbox';
-                    lightbox.innerHTML = '<div class="local-quicknote__lightbox-content">' +
-                        '<div class="local-quicknote__lightbox-actions">' +
-                            '<button type="button" class="local-quicknote__lightbox-download" aria-label="' +
-                                stringsCache.download + '" title="' + stringsCache.download + '">' +
-                                '<i class="fa fa-download" aria-hidden="true"></i>' +
-                            '</button>' +
-                            '<button type="button" class="local-quicknote__lightbox-close" aria-label="' +
-                                stringsCache.close + '" title="' + stringsCache.close + '">' +
-                                '<i class="fa-solid fa-xmark" aria-hidden="true"></i>' +
-                            '</button>' +
-                        '</div>' +
-                        '<button type="button" class="local-quicknote__lightbox-prev" aria-label="' +
-                            stringsCache.previous + '">' +
-                            '<i class="fa fa-chevron-left" aria-hidden="true"></i>' +
-                        '</button>' +
-                        '<button type="button" class="local-quicknote__lightbox-next" aria-label="' +
-                            stringsCache.next + '">' +
-                            '<i class="fa fa-chevron-right" aria-hidden="true"></i>' +
-                        '</button>' +
-                        '<img class="local-quicknote__lightbox-img" src="" alt="">' +
-                        '</div>';
-                    document.body.appendChild(lightbox);
-
-                    lightbox.addEventListener('click', function(e) {
-                        if (e.target.closest('.local-quicknote__lightbox-close')) {
-                            closeLightbox();
-                        } else if (e.target.closest('.local-quicknote__lightbox-download')) {
-                            downloadImage();
-                        } else if (e.target.closest('.local-quicknote__lightbox-prev')) {
-                            navigate(-1);
-                        } else if (e.target.closest('.local-quicknote__lightbox-next')) {
-                            navigate(1);
-                        } else if (e.target === lightbox) {
-                            closeLightbox();
-                        }
-                    });
-
-                    document.addEventListener('keydown', function(e) {
-                        if (!lightbox.classList.contains('is-open')) {
-                            return;
-                        }
-                        if (e.key === 'Escape') {
-                            closeLightbox();
-                        } else if (e.key === 'ArrowLeft') {
-                            navigate(-1);
-                        } else if (e.key === 'ArrowRight') {
-                            navigate(1);
-                        }
-                    });
-
-                    updateImage();
-                    void lightbox.offsetWidth; // Force reflow
-                    lightbox.classList.add('is-open');
-                }).fail(function() {
-                    // Fallback to default strings if Moodle Str fails
+                    buildLightboxDom();
+                    openLightbox();
+                    return true;
+                }).catch(function() {
+                    // Fallback to default strings if Moodle Str fails.
+                    buildLightboxDom();
+                    openLightbox();
                 });
             } else {
-                updateImage();
-                void lightbox.offsetWidth; // Force reflow
-                lightbox.classList.add('is-open');
+                openLightbox();
             }
         }
     };
