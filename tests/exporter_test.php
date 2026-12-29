@@ -259,6 +259,7 @@ final class exporter_test extends advanced_testcase {
         $this->assertTrue(exporter::is_rtl_text('مرحبا بالعالم'));
         $this->assertTrue(exporter::is_rtl_text('123 שלום עולם'));
         $this->assertFalse(exporter::is_rtl_text('Hello مرحبا'));
+        $this->assertFalse(exporter::is_rtl_text('你好 مرحبا'));
         $this->assertFalse(exporter::is_rtl_text('Estudando 中文'));
         $this->assertFalse(exporter::is_rtl_text(''));
         $this->assertFalse(exporter::is_rtl_text(null));

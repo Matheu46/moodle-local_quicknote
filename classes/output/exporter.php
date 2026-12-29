@@ -87,14 +87,17 @@ class exporter {
                     userdate($record->timemodified, get_string('strftimedatetimeshort', 'langconfig'))
                 );
                 $content = self::apply_cjk_fonts(format_text($record->content, FORMAT_PLAIN));
-                $contentdir = (!$isrtl && self::is_rtl_text($record->content)) ? ' dir="rtl"' : '';
+                $contentrtl = !$isrtl && self::is_rtl_text($record->content);
+                $contentattr = $contentrtl ? ' dir="rtl" style="text-align: right;"' : '';
 
                 $html .= '<p style="text-align: ' . $timealign . ';"><small><i>' . $timeupdated . '</i></small></p>';
 
                 if (!empty($record->quote)) {
                     $quote = self::apply_cjk_fonts(format_text($record->quote, FORMAT_PLAIN));
-                    $quotedir = (!$isrtl && self::is_rtl_text($record->quote)) ? ' dir="rtl"' : '';
-                    $html .= '<blockquote' . $quotedir . ' style="margin-bottom: 4px; color: #555;"><i>' . $quote . '</i>';
+                    $quotertl = !$isrtl && self::is_rtl_text($record->quote);
+                    $quotestyle = 'margin-bottom: 4px; color: #555;' . ($quotertl ? ' text-align: right;' : '');
+                    $quotedir = $quotertl ? ' dir="rtl"' : '';
+                    $html .= '<blockquote' . $quotedir . ' style="' . $quotestyle . '"><i>' . $quote . '</i>';
                     $cleanquoteurl = \local_quicknote\util::clean_url($record->quoteurl, true, false);
                     if ($cleanquoteurl !== null) {
                         $html .= '<br><small><a href="'
@@ -114,7 +117,7 @@ class exporter {
                             . '</a></small></p>';
                     }
                 }
-                $html .= '<p' . $contentdir . '>' . $content . '</p>';
+                $html .= '<p' . $contentattr . '>' . $content . '</p>';
                 $html .= '<hr style="color: #f8f9fa;">';
 
                 $pdf->writeHTML($html, true, false, true, false, '');
@@ -211,7 +214,8 @@ class exporter {
             return false;
         }
         $pattern = '/([\x{0590}-\x{08FF}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFF}])'
-            . '|([A-Za-z\x{00C0}-\x{024F}\x{0370}-\x{052F}])/u';
+            . '|([A-Za-z\x{00C0}-\x{024F}\x{0370}-\x{052F}\x{0900}-\x{0E7F}'
+            . '\x{1100}-\x{11FF}\x{3040}-\x{30FF}\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{AC00}-\x{D7AF}])/u';
         if (preg_match($pattern, $text, $matches)) {
             return !empty($matches[1]);
         }
