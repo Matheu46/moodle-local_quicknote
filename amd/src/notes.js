@@ -21,6 +21,7 @@
 
 define([
     'local_quicknote/repository',
+    'local_quicknote/local/selectors',
     'core/notification',
     'core/str',
     'core/user_date',
@@ -28,40 +29,14 @@ define([
     'core/pubsub',
     'core/modal_backdrop',
     'core/templates'
-], function(Repository, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop, Templates) {
-    var SELECTORS = {
-        root: '#local-quicknote-root',
-        panel: '[data-region="panel"]',
-        list: '[data-region="notes-list"]',
-        noteTemplate: '[data-region="note-template"]',
-        toggle: '[data-action="toggle"]',
-        navbartoggle: '[data-action="quicknote-toggle"]',
-        close: '[data-action="close"]',
-        add: '[data-action="add"]',
-        search: '[data-action="search"]',
-        searchwrapper: '.local-quicknote__search',
-        searchicon: '.local-quicknote__search-icon',
-        clearsearch: '[data-action="clear-search"]',
-        screenshots: '[data-region="screenshots"]',
-        deletescreenshot: '[data-action="delete-screenshot"]',
-        deletebutton: '[data-action="delete-note"]',
-        textarea: '.local-quicknote__textarea',
-        note: '.local-quicknote__note',
-        emptystate: '.local-quicknote__empty',
-        status: '[data-region="note-status"]',
-        updated: '[data-region="note-updated"]',
-        location: '[data-region="note-location"]',
-        quotewrapper: '[data-region="note-quote-wrapper"]',
-        quote: '[data-region="note-quote"]',
-        quotelink: '[data-region="note-quote-link"]',
-        quotetoggle: '[data-action="toggle-quote"]',
-        voicebutton: '[data-action="voice-dictate"]'
-    };
-
-    var SAVE_DELAY = 500;
-    var MIN_SELECTION_LENGTH = 5;
-    var HIGHLIGHT_BUTTON_CLASS = 'local-quicknote__highlight-action';
-    var VOICE_SILENCE_TIMEOUT = 5000;
+], function(Repository, SelectorsModule, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop, Templates) {
+    var SELECTORS = SelectorsModule.SELECTORS;
+    var SAVE_DELAY = SelectorsModule.SAVE_DELAY;
+    var MIN_SELECTION_LENGTH = SelectorsModule.MIN_SELECTION_LENGTH;
+    var HIGHLIGHT_BUTTON_CLASS = SelectorsModule.HIGHLIGHT_BUTTON_CLASS;
+    var VOICE_SILENCE_TIMEOUT = SelectorsModule.VOICE_SILENCE_TIMEOUT;
+    var VOLATILE_QUERY_KEYS = SelectorsModule.VOLATILE_QUERY_KEYS;
+    var H5P_IFRAME_SELECTOR = SelectorsModule.H5P_IFRAME_SELECTOR;
 
     var state = null;
     var activeRecognition = null;
@@ -105,8 +80,6 @@ define([
             }
         }
     };
-
-    var VOLATILE_QUERY_KEYS = ['sesskey', 'local_quicknote_open', 'local_sidenotes_open'];
 
     var cleanUrlQuery = function(rawUrl) {
         try {
@@ -2169,8 +2142,6 @@ define([
                 }
             }, 500);
         };
-
-        var H5P_IFRAME_SELECTOR = '.h5p-iframe, iframe[id^="h5p-iframe-"]';
 
         var scanNodeForIframes = function(node) {
             if (!node || node.nodeType !== Node.ELEMENT_NODE) {
