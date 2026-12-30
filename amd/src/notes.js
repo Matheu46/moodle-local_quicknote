@@ -26,14 +26,12 @@ define([
     'local_quicknote/local/voice',
     'local_quicknote/local/screenshots',
     'local_quicknote/local/highlight',
+    'local_quicknote/local/drawer',
     'core/notification',
     'core/str',
-    'core/user_date',
-    'core/pubsub',
-    'core/modal_backdrop',
-    'core/templates'
-], function(Repository, SelectorsModule, UrlUtils, VoiceModule, ScreenshotsModule, HighlightModule, Notification, Str, UserDate,
-    PubSub, ModalBackdrop, Templates) {
+    'core/user_date'
+], function(Repository, SelectorsModule, UrlUtils, VoiceModule, ScreenshotsModule, HighlightModule, DrawerModule,
+    Notification, Str, UserDate) {
     var SELECTORS = SelectorsModule.SELECTORS;
     var SAVE_DELAY = SelectorsModule.SAVE_DELAY;
 
@@ -43,20 +41,8 @@ define([
     var formatQuotedNote = UrlUtils.formatQuotedNote;
 
     var state = null;
-    var backdropPromise = null;
     var dateFormatPromise = null;
     var formattedDateCache = {};
-
-    var isSmallScreen = function() {
-        var width = window.innerWidth;
-        if (document.body) {
-            var rect = document.body.getBoundingClientRect();
-            if (rect && rect.width) {
-                width = rect.x + rect.width;
-            }
-        }
-        return width < 992;
-    };
 
     var updateSearchVisibility = function() {
         var searchwrapper = state.root.querySelector(SELECTORS.searchwrapper);
@@ -631,174 +617,32 @@ define([
         updateAllQuoteCollapses();
     };
 
+    var drawerController = DrawerModule.createDrawerController({
+        getRoot: function() {
+            return state ? state.root : null;
+        },
+        onOpen: function() {
+            if (!state.loaded && !state.loading) {
+                loadNotes();
+            }
+            autogrowAllTextareas();
+            updateAllQuoteCollapses();
+        },
+        onClose: function() {
+            voiceController.stop();
+        },
+        onResizeOpen: function() {
+            updateAllQuoteCollapses();
+        }
+    });
+
     var openSidebar = function() {
-        setOpenState(true);
+        drawerController.open();
     };
 
     var prependNote = function(note) {
         state.notes.unshift(note);
         renderNotes();
-    };
-
-    var getBackdrop = function() {
-        if (!backdropPromise) {
-            backdropPromise = Templates.render('core/modal_backdrop', {})
-                .then(function(html) {
-                    return new ModalBackdrop(html);
-                })
-                .then(function(modalBackdrop) {
-                    var panel = state && state.root ? state.root.querySelector(SELECTORS.panel) : null;
-                    var drawerZindex = 1025;
-                    if (panel) {
-                        var parsedZ = parseInt(window.getComputedStyle(panel).zIndex, 10);
-                        if (!isNaN(parsedZ) && parsedZ > 0) {
-                            drawerZindex = parsedZ;
-                        }
-                    }
-                    modalBackdrop.setZIndex(drawerZindex - 1);
-
-                    var attachment = modalBackdrop.getAttachmentPoint();
-                    if (attachment && attachment.length) {
-                        attachment.get(0).addEventListener('click', function(e) {
-                            e.preventDefault();
-                            setOpenState(false, {focusToggle: false});
-                        });
-                    }
-                    return modalBackdrop;
-                })
-                .catch(function() {
-                    return null;
-                });
-        }
-        return backdropPromise;
-    };
-
-    var syncDrawerElements = function(isopen) {
-        var panel = state.root ? state.root.querySelector(SELECTORS.panel) : null;
-        var toggle = state.root ? state.root.querySelector(SELECTORS.toggle) : null;
-        var navbartoggle = document.querySelector(SELECTORS.navbartoggle);
-
-        if (panel) {
-            panel.setAttribute('aria-hidden', isopen ? 'false' : 'true');
-        }
-        if (toggle) {
-            toggle.setAttribute('aria-expanded', isopen ? 'true' : 'false');
-        }
-        if (navbartoggle) {
-            navbartoggle.setAttribute('aria-expanded', isopen ? 'true' : 'false');
-            navbartoggle.classList.toggle('active', isopen);
-        }
-    };
-
-    var showBackdrop = function() {
-        if (!isSmallScreen()) {
-            return;
-        }
-        getBackdrop().then(function(backdrop) {
-            if (backdrop) {
-                backdrop.show();
-                var pageWrapper = document.getElementById('page');
-                if (pageWrapper) {
-                    pageWrapper.style.overflow = 'hidden';
-                }
-            }
-            return backdrop;
-        }).catch(function() {
-            // Ignore.
-        });
-    };
-
-    var hideBackdrop = function() {
-        if (!backdropPromise) {
-            return;
-        }
-        backdropPromise.then(function(backdrop) {
-            if (backdrop && backdrop.isVisible()) {
-                backdrop.hide();
-            }
-            var pageWrapper = document.getElementById('page');
-            if (pageWrapper) {
-                pageWrapper.style.overflow = '';
-            }
-            return backdrop;
-        }).catch(function() {
-            // Ignore.
-        });
-    };
-
-    var closeMessageDrawer = function() {
-        var messageDrawer = document.querySelector('[data-region="right-hand-drawer"]');
-        if (!messageDrawer) {
-            return;
-        }
-        var isMessageDrawerOpen = !messageDrawer.classList.contains('hidden') &&
-            messageDrawer.getAttribute('aria-hidden') !== 'true';
-
-        if (isMessageDrawerOpen) {
-            // Remove data-origin so Moodle's message drawer does not steal focus back to the message toggle button.
-            messageDrawer.removeAttribute('data-origin');
-            if (PubSub && PubSub.publish) {
-                PubSub.publish('message-drawer-hide');
-            }
-        }
-    };
-
-    var focusDrawerToggle = function() {
-        var toggle = state.root ? state.root.querySelector(SELECTORS.toggle) : null;
-        if (toggle) {
-            toggle.focus();
-            return;
-        }
-        var navbartoggle = document.querySelector(SELECTORS.navbartoggle);
-        if (navbartoggle) {
-            navbartoggle.focus();
-        }
-    };
-
-    var setOpenState = function(isopen, options) {
-        options = options || {};
-        var shouldFocusToggle = options.focusToggle !== undefined ? options.focusToggle : true;
-
-        if (isopen) {
-            state.root.classList.add('is-open');
-        } else {
-            state.root.classList.remove('is-open');
-            voiceController.stop();
-        }
-
-        syncDrawerElements(isopen);
-
-        if (isopen) {
-            closeMessageDrawer();
-
-            showBackdrop();
-
-            if (!state.loaded && !state.loading) {
-                loadNotes();
-            }
-
-            autogrowAllTextareas();
-            updateAllQuoteCollapses();
-
-            var panel = state.root ? state.root.querySelector(SELECTORS.panel) : null;
-            var closeBtn = panel ? panel.querySelector(SELECTORS.close) : null;
-            if (closeBtn) {
-                closeBtn.focus();
-                setTimeout(function() {
-                    if (state.root && state.root.classList.contains('is-open')) {
-                        if (panel && !panel.contains(document.activeElement)) {
-                            closeBtn.focus();
-                        }
-                    }
-                }, 50);
-            }
-        } else {
-            hideBackdrop();
-
-            if (shouldFocusToggle) {
-                focusDrawerToggle();
-            }
-        }
     };
 
     var saveNote = function(note) {
@@ -997,45 +841,7 @@ define([
     };
 
     var bindEvents = function() {
-        document.addEventListener('keyup', function(e) {
-            if (e.key === 'Escape' && state.root.classList.contains('is-open')) {
-                setOpenState(false);
-            }
-        });
-
-        document.addEventListener('click', function(e) {
-            var navToggle = e.target.closest(SELECTORS.navbartoggle);
-            if (navToggle) {
-                e.preventDefault();
-                handleToggleClick();
-                return;
-            }
-
-            if (isSmallScreen() && state.root && state.root.classList.contains('is-open')) {
-                // If the click is outside the QuickNote panel, toggle buttons, lightbox and modals, close it.
-                if (!e.target.closest(SELECTORS.panel) &&
-                    !e.target.closest(SELECTORS.toggle) &&
-                    !e.target.closest('[data-action="add-and-open"]') &&
-                    !e.target.closest('.local-quicknote__lightbox') &&
-                    !e.target.closest('.modal')) {
-                    setOpenState(false, {focusToggle: false});
-                }
-            }
-        });
-
-        // Listen to Moodle messaging drawer events to close QuickNote if messages are opened.
-        if (PubSub && PubSub.subscribe) {
-            PubSub.subscribe('message-drawer-show', function() {
-                if (state.root && state.root.classList.contains('is-open')) {
-                    setOpenState(false, {focusToggle: false});
-                }
-            });
-            PubSub.subscribe('message-drawer-toggle', function() {
-                if (state.root && state.root.classList.contains('is-open')) {
-                    setOpenState(false, {focusToggle: false});
-                }
-            });
-        }
+        drawerController.bindGlobalEvents();
 
         document.addEventListener('keydown', function(e) {
             if (e.target.closest('input, textarea, select, [contenteditable="true"]') || e.target.isContentEditable) {
@@ -1043,31 +849,19 @@ define([
             }
             if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'q') {
                 e.preventDefault();
-                if (!state.root.classList.contains('is-open')) {
-                    setOpenState(true);
+                if (!drawerController.isOpen()) {
+                    drawerController.open();
                 }
                 handleAddClick();
             }
         });
 
-        window.addEventListener('resize', function() {
-            if (state.root && state.root.classList.contains('is-open')) {
-                updateAllQuoteCollapses();
-
-                if (isSmallScreen()) {
-                    showBackdrop();
-                } else {
-                    hideBackdrop();
-                }
-            }
-        });
-
         var handleToggleClick = function() {
-            setOpenState(!state.root.classList.contains('is-open'));
+            drawerController.toggle();
         };
 
         var handleCloseClick = function() {
-            setOpenState(false);
+            drawerController.close();
         };
 
         var handleAddClick = function() {
@@ -1213,7 +1007,7 @@ define([
                     return;
                 }
 
-                setOpenState(false);
+                drawerController.close();
 
                 var noteEl = quoteLink.closest(SELECTORS.note);
                 var quoteElement = noteEl ? noteEl.querySelector(SELECTORS.quote) : null;
@@ -1271,7 +1065,7 @@ define([
 
             var addAndOpenBtn = e.target.closest('[data-action="add-and-open"]');
             if (addAndOpenBtn) {
-                if (!state.root.classList.contains('is-open')) {
+                if (!drawerController.isOpen()) {
                     handleToggleClick();
                 }
                 handleAddClick();
@@ -1445,11 +1239,6 @@ define([
                     voicepermissiondenied: rootEl.getAttribute('data-voicepermissiondenied')
                 }
             };
-
-            var navbartoggle = document.querySelector(SELECTORS.navbartoggle);
-            if (navbartoggle) {
-                navbartoggle.setAttribute('aria-controls', 'local-quicknote-panel');
-            }
 
             bindEvents();
             HighlightModule.initHighlight({
