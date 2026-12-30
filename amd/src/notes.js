@@ -23,6 +23,7 @@ define([
     'local_quicknote/repository',
     'local_quicknote/local/selectors',
     'local_quicknote/local/url',
+    'local_quicknote/local/voice',
     'core/notification',
     'core/str',
     'core/user_date',
@@ -30,12 +31,12 @@ define([
     'core/pubsub',
     'core/modal_backdrop',
     'core/templates'
-], function(Repository, SelectorsModule, UrlUtils, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop, Templates) {
+], function(Repository, SelectorsModule, UrlUtils, VoiceModule, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop,
+    Templates) {
     var SELECTORS = SelectorsModule.SELECTORS;
     var SAVE_DELAY = SelectorsModule.SAVE_DELAY;
     var MIN_SELECTION_LENGTH = SelectorsModule.MIN_SELECTION_LENGTH;
     var HIGHLIGHT_BUTTON_CLASS = SelectorsModule.HIGHLIGHT_BUTTON_CLASS;
-    var VOICE_SILENCE_TIMEOUT = SelectorsModule.VOICE_SILENCE_TIMEOUT;
     var H5P_IFRAME_SELECTOR = SelectorsModule.H5P_IFRAME_SELECTOR;
 
     var escapeHtml = UrlUtils.escapeHtml;
@@ -45,10 +46,6 @@ define([
     var formatQuotedNote = UrlUtils.formatQuotedNote;
 
     var state = null;
-    var activeRecognition = null;
-    var activeVoiceNoteKey = null;
-    var activeVoiceBaseText = '';
-    var voiceSilenceTimer = null;
     var backdropPromise = null;
     var dateFormatPromise = null;
     var formattedDateCache = {};
@@ -588,32 +585,6 @@ define([
     };
 
     /**
-     * Returns the SpeechRecognition constructor if available and secure.
-     *
-     * @return {SpeechRecognition|null}
-     */
-    var getSpeechRecognitionClass = function() {
-        if (window.isSecureContext === false) {
-            return null;
-        }
-        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-    };
-
-    /**
-     * Checks whether the current browser environment supports speech recognition.
-     *
-     * @return {boolean}
-     */
-    var isSpeechRecognitionSupported = function() {
-        try {
-            var RecognitionClass = getSpeechRecognitionClass();
-            return typeof RecognitionClass === 'function';
-        } catch (e) {
-            return false;
-        }
-    };
-
-    /**
      * Announces a message to screen readers via the a11y live region.
      *
      * @param {string} message The message to announce.
@@ -628,174 +599,16 @@ define([
         }
     };
 
-    /**
-     * Clears any active voice silence timeout.
-     */
-    var clearVoiceSilenceTimer = function() {
-        if (voiceSilenceTimer) {
-            window.clearTimeout(voiceSilenceTimer);
-            voiceSilenceTimer = null;
-        }
-    };
-
-    /**
-     * Resets the voice silence timeout, stopping recognition after prolonged silence.
-     */
-    var resetVoiceSilenceTimer = function() {
-        clearVoiceSilenceTimer();
-        if (activeRecognition) {
-            voiceSilenceTimer = window.setTimeout(function() {
-                stopVoiceRecognition();
-            }, VOICE_SILENCE_TIMEOUT);
-        }
-    };
-
-    /**
-     * Stops the active voice recognition session and resets UI state.
-     */
-    var stopVoiceRecognition = function() {
-        clearVoiceSilenceTimer();
-
-        if (activeRecognition) {
-            try {
-                activeRecognition.stop();
-            } catch (e) {
-                // Ignore.
-            }
-            activeRecognition = null;
-        }
-
-        if (activeVoiceNoteKey) {
-            var noteEl = getNoteElementByKey(activeVoiceNoteKey);
-            if (noteEl) {
-                var voiceBtn = noteEl.querySelector(SELECTORS.voicebutton);
-                if (voiceBtn) {
-                    voiceBtn.classList.remove('is-recording');
-                    var dictateLabel = (state && state.strings && state.strings.voicelabel) || 'Dictate note';
-                    voiceBtn.setAttribute('title', dictateLabel);
-                    voiceBtn.setAttribute('aria-label', dictateLabel);
-                    voiceBtn.setAttribute('aria-pressed', 'false');
-                }
-            }
-            activeVoiceNoteKey = null;
-            activeVoiceBaseText = '';
-            announceStatus((state && state.strings && state.strings.voiceendedlabel) || 'Dictation ended.');
-        }
-    };
-
-    /**
-     * Starts voice dictation for a specific note.
-     *
-     * @param {Object} note The note object.
-     * @param {HTMLElement} noteEl The note DOM element.
-     */
-    var startVoiceRecognition = function(note, noteEl) {
-        if (!isSpeechRecognitionSupported()) {
-            return;
-        }
-
-        if (activeRecognition) {
-            stopVoiceRecognition();
-        }
-
-        var textarea = noteEl ? noteEl.querySelector(SELECTORS.textarea) : null;
-        var voiceBtn = noteEl ? noteEl.querySelector(SELECTORS.voicebutton) : null;
-        if (!textarea || !voiceBtn) {
-            return;
-        }
-
-        var RecognitionClass = getSpeechRecognitionClass();
-        var recognition = null;
-        try {
-            recognition = new RecognitionClass();
-        } catch (e) {
-            return;
-        }
-
-        var docLang = (document.documentElement.lang || navigator.language || 'en').replace(/_/g, '-');
-        recognition.lang = docLang;
-        recognition.continuous = true;
-        recognition.interimResults = true;
-
-        activeRecognition = recognition;
-        activeVoiceNoteKey = note.clientid;
-        activeVoiceBaseText = textarea.value.trim();
-
-        recognition.onstart = function() {
-            if (activeVoiceNoteKey !== note.clientid) {
-                return;
-            }
-            voiceBtn.classList.add('is-recording');
-            var stopLabel = (state && state.strings && state.strings.voicestoplabel) || 'Stop dictating';
-            voiceBtn.setAttribute('title', stopLabel);
-            voiceBtn.setAttribute('aria-label', stopLabel);
-            voiceBtn.setAttribute('aria-pressed', 'true');
-            resetVoiceSilenceTimer();
-            announceStatus((state && state.strings && state.strings.voicelisteninglabel) || 'Listening...');
-        };
-
-        recognition.onspeechend = function() {
-            if (activeVoiceNoteKey !== note.clientid) {
-                return;
-            }
-            resetVoiceSilenceTimer();
-        };
-
-        recognition.onresult = function(event) {
-            if (activeVoiceNoteKey !== note.clientid) {
-                return;
-            }
-
-            resetVoiceSilenceTimer();
-
-            var sessionFinal = '';
-            var sessionInterim = '';
-
-            for (var i = 0; i < event.results.length; i++) {
-                var item = event.results[i];
-                if (item.isFinal) {
-                    sessionFinal += item[0].transcript + ' ';
-                } else {
-                    sessionInterim += item[0].transcript;
-                }
-            }
-
-            var fullText = activeVoiceBaseText;
-            if (sessionFinal) {
-                fullText = fullText ? (fullText + ' ' + sessionFinal.trim()) : sessionFinal.trim();
-            }
-            if (sessionInterim) {
-                fullText = fullText ? (fullText + ' ' + sessionInterim.trim()) : sessionInterim.trim();
-            }
-
-            textarea.value = fullText;
-            textarea.dispatchEvent(new Event('input', {bubbles: true}));
-        };
-
-        recognition.onerror = function(event) {
-            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-                var permissionDeniedMsg = (state && state.strings && state.strings.voicepermissiondenied) ||
-                    'Microphone access was denied. Please allow microphone permissions in your browser to use voice dictation.';
-                Notification.addNotification({
-                    message: permissionDeniedMsg,
-                    type: 'warning'
-                });
-            }
-            stopVoiceRecognition();
-        };
-
-        recognition.onend = function() {
-            if (activeRecognition === recognition) {
-                stopVoiceRecognition();
-            }
-        };
-
-        try {
-            recognition.start();
-        } catch (e) {
-            stopVoiceRecognition();
-        }
-    };
+    var voiceController = VoiceModule.createVoiceController({
+        isEnabled: function() {
+            return Boolean(state && state.enableVoiceDictation);
+        },
+        getStrings: function() {
+            return (state && state.strings) || {};
+        },
+        getNoteElementByKey: getNoteElementByKey,
+        announceStatus: announceStatus
+    });
 
     /**
      * Updates the copy button visibility for a note element.
@@ -813,39 +626,6 @@ define([
             copyBtn.style.display = '';
         } else {
             copyBtn.style.display = 'none';
-        }
-    };
-
-    /**
-     * Updates the voice dictation button state for a note element.
-     *
-     * @param {HTMLElement} noteEl The note container element.
-     * @param {Object} note The note data object.
-     */
-    var setNoteVoiceButton = function(noteEl, note) {
-        var voiceBtn = noteEl ? noteEl.querySelector(SELECTORS.voicebutton) : null;
-        if (!voiceBtn) {
-            return;
-        }
-
-        if (state && state.enableVoiceDictation && isSpeechRecognitionSupported()) {
-            voiceBtn.classList.remove('d-none');
-        } else {
-            voiceBtn.classList.add('d-none');
-        }
-
-        if (activeVoiceNoteKey === note.clientid) {
-            voiceBtn.classList.add('is-recording');
-            var stopLabel = (state && state.strings && state.strings.voicestoplabel) || 'Stop dictating';
-            voiceBtn.setAttribute('title', stopLabel);
-            voiceBtn.setAttribute('aria-label', stopLabel);
-            voiceBtn.setAttribute('aria-pressed', 'true');
-        } else {
-            voiceBtn.classList.remove('is-recording');
-            var dictateLabel = (state && state.strings && state.strings.voicelabel) || 'Dictate note';
-            voiceBtn.setAttribute('title', dictateLabel);
-            voiceBtn.setAttribute('aria-label', dictateLabel);
-            voiceBtn.setAttribute('aria-pressed', 'false');
         }
     };
 
@@ -881,7 +661,7 @@ define([
         setNoteQuote(noteEl, note);
         setNoteLocation(noteEl, note.url, note.hasquote, note.pagetitle);
         setNoteCopyButton(noteEl, currentcontent);
-        setNoteVoiceButton(noteEl, note);
+        voiceController.updateButton(noteEl, note);
     };
 
     var createNoteElement = function(note, skipDateFetch) {
@@ -1229,7 +1009,7 @@ define([
             state.root.classList.add('is-open');
         } else {
             state.root.classList.remove('is-open');
-            stopVoiceRecognition();
+            voiceController.stop();
         }
 
         syncDrawerElements(isopen);
@@ -1631,11 +1411,7 @@ define([
                 return;
             }
 
-            if (activeVoiceNoteKey === noteKey) {
-                stopVoiceRecognition();
-            } else {
-                startVoiceRecognition(note, noteEl);
-            }
+            voiceController.toggle(note, noteEl);
         };
 
         var handleDeleteClick = function(deleteBtn) {
@@ -1646,9 +1422,7 @@ define([
                 return;
             }
 
-            if (activeVoiceNoteKey && activeVoiceNoteKey === note.clientid) {
-                stopVoiceRecognition();
-            }
+            voiceController.stopIfActive(note.clientid);
 
             if (!note.id) {
                 if (state.timers[note.clientid]) {
