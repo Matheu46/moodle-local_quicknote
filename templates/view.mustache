@@ -89,7 +89,7 @@
 
         <div class="w-100 mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2" data-region="quicknote-exports">
             {{#hasnotes}}
-            <div class="d-flex flex-wrap gap-2">
+            <div class="d-flex flex-wrap gap-2" data-region="quicknote-header-exports">
                 <a href="{{exportmdurl}}" class="btn btn-outline-secondary text-nowrap">
                     <i class="fa fa-file-text-o me-1" aria-hidden="true"></i>{{exportmd}}
                 </a>
@@ -97,12 +97,22 @@
                     <i class="fa fa-file-pdf-o me-1" aria-hidden="true"></i>{{exportpdf}}
                 </a>
             </div>
-            <button type="button" class="btn btn-link text-nowrap" id="toggle-bulk-actions">
+            <button
+                type="button"
+                class="btn btn-link text-nowrap ms-auto"
+                id="toggle-bulk-actions"
+                aria-expanded="false"
+                aria-controls="quicknote-bulk-bar"
+            >
                 <i class="fa fa-tasks me-1" aria-hidden="true"></i>{{#str}} bulkactions, core {{/str}}
             </button>
             {{/hasnotes}}
         </div>
     </div>
+
+    <a href="#quicknote-bulk-bar" id="quicknote-bulk-skip" class="visually-hidden-focusable btn btn-sm btn-primary mb-3 d-none">
+        {{#str}} skiptobulkactions, local_quicknote {{/str}}
+    </a>
 
     <div class="row" data-region="quicknote-results">
         {{#notes}}
@@ -198,7 +208,13 @@
     </div>
 </div>
 
-<div class="local-quicknote-bulk-bar d-none shadow" id="quicknote-bulk-bar">
+<div
+    class="local-quicknote-bulk-bar d-none shadow"
+    id="quicknote-bulk-bar"
+    role="region"
+    aria-label="{{#str}} bulkactions, core {{/str}}"
+    tabindex="-1"
+>
     <div class="container-fluid d-flex flex-nowrap justify-content-between align-items-center">
         <div class="d-flex align-items-center text-nowrap">
             <div class="form-check me-md-3 mb-0">
@@ -217,9 +233,13 @@
             <button type="button" class="btn btn-danger text-nowrap" id="quicknote-bulk-delete" disabled title="{{#str}} deleteselected, core {{/str}}" aria-label="{{#str}} deleteselected, core {{/str}}">
                 <i class="fa fa-trash-o m-0 me-md-1" aria-hidden="true"></i><span class="d-none d-md-inline">{{#str}} deleteselected, core {{/str}}</span>
             </button>
-            <button type="button" class="btn btn-link text-decoration-none text-secondary ms-1 ms-md-2 p-1" id="quicknote-bulk-close" aria-label="{{#str}} closebulkactions, local_quicknote {{/str}}" title="{{#str}} closebulkactions, local_quicknote {{/str}}">
-                <i class="fa fa-times fa-lg m-0" aria-hidden="true"></i>
-            </button>
+            <button
+                type="button"
+                class="btn-close ms-2 p-2"
+                id="quicknote-bulk-close"
+                aria-label="{{#str}} closebulkactions, local_quicknote {{/str}}"
+                title="{{#str}} closebulkactions, local_quicknote {{/str}}"
+            ></button>
         </div>
     </div>
 </div>

@@ -138,6 +138,7 @@ $string['setting:enable_reportbuilder_desc'] = 'Allow site administrators and ma
 $string['sidebar:close'] = 'Close notes';
 $string['sidebar:title'] = 'My notes';
 $string['sidebar:toggle'] = 'Open notes';
+$string['skiptobulkactions'] = 'Skip to bulk actions';
 $string['user_quota'] = 'User storage quota';
 $string['user_quota_desc'] = 'The maximum total storage allowed per user for note screenshots across all courses. Set to Unlimited to disable quota enforcement.';
 $string['user_quota_unlimited'] = 'Unlimited';

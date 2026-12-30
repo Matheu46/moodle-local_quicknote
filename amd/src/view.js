@@ -103,6 +103,21 @@ define([
                     });
                 }
 
+                var headerExports = document.querySelector('[data-region="quicknote-header-exports"]');
+                if (headerExports) {
+                    headerExports.classList.toggle('d-none', bulkMode);
+                }
+
+                var bulkSkip = document.getElementById('quicknote-bulk-skip');
+                if (bulkSkip) {
+                    bulkSkip.classList.toggle('d-none', !bulkMode);
+                }
+
+                var toggleBulkBtn = document.getElementById('toggle-bulk-actions');
+                if (toggleBulkBtn) {
+                    toggleBulkBtn.setAttribute('aria-expanded', bulkMode ? 'true' : 'false');
+                }
+
                 var bulkExportMd = document.getElementById('quicknote-bulk-export-md');
                 var bulkExportPdf = document.getElementById('quicknote-bulk-export-pdf');
                 var bulkDelete = document.getElementById('quicknote-bulk-delete');
@@ -133,6 +148,23 @@ define([
                     }
                 }
                 updateBulkVisuals();
+
+                if (bulkMode) {
+                    var firstCheckbox = document.querySelector('[data-region="quicknote-results"] .local-quicknote-card-select');
+                    if (firstCheckbox) {
+                        firstCheckbox.focus();
+                    } else {
+                        var selectAllCheckbox = document.getElementById('quicknote-bulk-select-all');
+                        if (selectAllCheckbox) {
+                            selectAllCheckbox.focus();
+                        }
+                    }
+                } else {
+                    var toggleBulkBtn = document.getElementById('toggle-bulk-actions');
+                    if (toggleBulkBtn) {
+                        toggleBulkBtn.focus();
+                    }
+                }
             };
 
             var submitBulkExport = function(format) {
@@ -542,6 +574,15 @@ define([
                     return;
                 }
 
+                if (e.target.closest('#quicknote-bulk-skip')) {
+                    e.preventDefault();
+                    var selectAll = document.getElementById('quicknote-bulk-select-all');
+                    if (selectAll) {
+                        selectAll.focus();
+                    }
+                    return;
+                }
+
                 if (e.target.closest('#quicknote-bulk-close')) {
                     if (bulkMode) {
                         toggleBulkMode();
@@ -593,6 +634,16 @@ define([
                 var quoteToggle = e.target.closest('[data-action="toggle-quote"]');
                 if (quoteToggle) {
                     handleQuoteToggle(e, quoteToggle);
+                }
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && bulkMode) {
+                    var openLightbox = document.querySelector('.local-quicknote__lightbox.is-open');
+                    var openModal = document.querySelector('.modal.show');
+                    if (!openLightbox && !openModal) {
+                        toggleBulkMode();
+                    }
                 }
             });
 
