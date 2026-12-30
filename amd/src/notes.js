@@ -25,24 +25,21 @@ define([
     'local_quicknote/local/url',
     'local_quicknote/local/voice',
     'local_quicknote/local/screenshots',
+    'local_quicknote/local/highlight',
     'core/notification',
     'core/str',
     'core/user_date',
     'core/pubsub',
     'core/modal_backdrop',
     'core/templates'
-], function(Repository, SelectorsModule, UrlUtils, VoiceModule, ScreenshotsModule, Notification, Str, UserDate, PubSub,
-    ModalBackdrop, Templates) {
+], function(Repository, SelectorsModule, UrlUtils, VoiceModule, ScreenshotsModule, HighlightModule, Notification, Str, UserDate,
+    PubSub, ModalBackdrop, Templates) {
     var SELECTORS = SelectorsModule.SELECTORS;
     var SAVE_DELAY = SelectorsModule.SAVE_DELAY;
-    var MIN_SELECTION_LENGTH = SelectorsModule.MIN_SELECTION_LENGTH;
-    var HIGHLIGHT_BUTTON_CLASS = SelectorsModule.HIGHLIGHT_BUTTON_CLASS;
-    var H5P_IFRAME_SELECTOR = SelectorsModule.H5P_IFRAME_SELECTOR;
 
     var escapeHtml = UrlUtils.escapeHtml;
     var normalisePageUrl = UrlUtils.normalisePageUrl;
     var getCleanLocationUrl = UrlUtils.getCleanLocationUrl;
-    var normaliseSelectionText = UrlUtils.normaliseSelectionText;
     var formatQuotedNote = UrlUtils.formatQuotedNote;
 
     var state = null;
@@ -638,108 +635,6 @@ define([
         setOpenState(true);
     };
 
-    var createHighlightButton = function() {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = HIGHLIGHT_BUTTON_CLASS;
-        button.setAttribute('aria-label', state.strings.highlightlabel);
-        button.textContent = '+';
-        button.setAttribute('hidden', 'hidden');
-        document.body.appendChild(button);
-        return button;
-    };
-
-    var hideHighlightButton = function(clearselection) {
-        if (!state || !state.highlightbutton) {
-            return;
-        }
-
-        state.highlightbutton.setAttribute('hidden', 'hidden');
-        state.highlightselectiontext = '';
-
-        if (clearselection) {
-            try {
-                window.getSelection().removeAllRanges();
-            } catch (e) {
-                // Ignore — selection API may not be available.
-            }
-            if (state.activeSelectionWindow && state.activeSelectionWindow !== window) {
-                try {
-                    state.activeSelectionWindow.getSelection().removeAllRanges();
-                } catch (e) {
-                    // Ignore.
-                }
-            }
-        }
-        state.activeSelectionWindow = null;
-    };
-
-    var showHighlightButton = function(rect, text, offset, win) {
-        offset = offset || {top: 0, left: 0};
-        var buttonwidth = 40;
-        var buttonheight = 40;
-        var spacing = 10;
-        var top = (rect.top + offset.top) - buttonheight - spacing;
-        var left = (rect.left + offset.left) + (rect.width / 2) - (buttonwidth / 2);
-        var maxleft = Math.max(spacing, window.innerWidth - buttonwidth - spacing);
-
-        if (top < spacing) {
-            top = (rect.bottom + offset.top) + spacing;
-        }
-
-        left = Math.max(spacing, Math.min(left, maxleft));
-
-        state.highlightselectiontext = text;
-        state.activeSelectionWindow = win || window;
-        state.highlightbutton.style.top = top + 'px';
-        state.highlightbutton.style.left = left + 'px';
-        state.highlightbutton.removeAttribute('hidden');
-    };
-
-    var getValidSelection = function(targetWindow) {
-        var selection;
-        var text;
-        var range;
-        var container;
-        var win = targetWindow || window;
-
-        try {
-            selection = win.getSelection();
-
-            if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-                return null;
-            }
-
-            text = normaliseSelectionText(selection.toString());
-
-            if (text.length <= MIN_SELECTION_LENGTH) {
-                return null;
-            }
-
-            range = selection.getRangeAt(0);
-            container = range.commonAncestorContainer;
-
-            if (container && container.nodeType === Node.TEXT_NODE) {
-                container = container.parentNode;
-            }
-
-            if (!container || container.closest(SELECTORS.root)) {
-                return null;
-            }
-
-            if (container.closest('input, textarea, button')) {
-                return null;
-            }
-
-            return {
-                text: text,
-                rect: range.getBoundingClientRect()
-            };
-        } catch (e) {
-            return null;
-        }
-    };
-
     var prependNote = function(note) {
         state.notes.unshift(note);
         renderNotes();
@@ -1102,34 +997,6 @@ define([
     };
 
     var bindEvents = function() {
-        state.highlightbutton.addEventListener('mousedown', function(e) {
-            e.preventDefault();
-        });
-
-        state.highlightbutton.addEventListener('click', function() {
-            var text = state.highlightselectiontext;
-            hideHighlightButton(true);
-
-            if (!text) {
-                return;
-            }
-
-            createHighlightNote(text);
-        });
-
-        // Handle text selection highlight on mouseup.
-        document.addEventListener('mouseup', function(e) {
-            if (e.target.closest('.' + HIGHLIGHT_BUTTON_CLASS)) {
-                return;
-            }
-            var result = getValidSelection();
-            if (result && result.rect && result.rect.width) {
-                showHighlightButton(result.rect, result.text);
-            } else {
-                hideHighlightButton(false);
-            }
-        });
-
         document.addEventListener('keyup', function(e) {
             if (e.key === 'Escape' && state.root.classList.contains('is-open')) {
                 setOpenState(false);
@@ -1528,113 +1395,6 @@ define([
 
             applyFilter();
         };
-
-        // Listen for highlight messages triggered inside iframes.
-        window.addEventListener('message', function(event) {
-            if (event.origin !== window.location.origin) {
-                return;
-            }
-            if (event.data && event.data.app === 'quicknote' && event.data.action === 'iframe_highlight') {
-                var text = event.data.text;
-                if (text && text.length > MIN_SELECTION_LENGTH) {
-                    createHighlightNote(text);
-                }
-            }
-        });
-    };
-
-    var watchSameOriginIframes = function() {
-        var processIframe = function(iframe) {
-            if (iframe.dataset.quicknoteBound) {
-                return;
-            }
-            iframe.dataset.quicknoteBound = 'true';
-
-            var attachListener = function() {
-                try {
-                    var innerDoc = iframe.contentDocument;
-                    var innerWin = iframe.contentWindow;
-
-                    if (!innerDoc || !innerWin) {
-                        return;
-                    }
-                    if (innerDoc._quicknoteBound) {
-                        return;
-                    }
-                    innerDoc._quicknoteBound = true;
-
-                    innerDoc.addEventListener('mouseup', function(e) {
-                        if (e.target.closest('.' + HIGHLIGHT_BUTTON_CLASS)) {
-                            return;
-                        }
-                        window.setTimeout(function() {
-                            var result = getValidSelection(innerWin);
-                            if (result && result.rect && result.rect.width) {
-                                var iframeRect = iframe.getBoundingClientRect();
-                                showHighlightButton(result.rect, result.text, {
-                                    top: iframeRect.top,
-                                    left: iframeRect.left
-                                }, innerWin);
-                            } else {
-                                hideHighlightButton(false);
-                            }
-                        }, 10);
-                    }, true);
-
-                } catch (e) {
-                    // Cross-origin boundaries may prevent attachment.
-                }
-            };
-
-            // Attempt to bind immediately if already loaded.
-            if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') {
-                attachListener();
-            }
-
-            iframe.addEventListener('load', attachListener);
-
-            // Repeated polling for a short duration to ensure attachment after doc.open() / doc.write().
-            var attempts = 10;
-            var interval = window.setInterval(function() {
-                attachListener();
-                attempts--;
-                if (attempts <= 0) {
-                    window.clearInterval(interval);
-                }
-            }, 500);
-        };
-
-        var scanNodeForIframes = function(node) {
-            if (!node || node.nodeType !== Node.ELEMENT_NODE) {
-                return;
-            }
-            if (state && state.root && (node === state.root || state.root.contains(node))) {
-                return;
-            }
-            if (node.matches && node.matches(H5P_IFRAME_SELECTOR)) {
-                processIframe(node);
-                return;
-            }
-            if (node.firstElementChild) {
-                var iframes = node.querySelectorAll(H5P_IFRAME_SELECTOR);
-                iframes.forEach(processIframe);
-            }
-        };
-
-        // Initial scan.
-        document.querySelectorAll(H5P_IFRAME_SELECTOR).forEach(processIframe);
-
-        // Watch for dynamically added iframes by inspecting only added element nodes.
-        var observer = new MutationObserver(function(mutations) {
-            for (var i = 0; i < mutations.length; i++) {
-                var addedNodes = mutations[i].addedNodes;
-                for (var j = 0; j < addedNodes.length; j++) {
-                    scanNodeForIframes(addedNodes[j]);
-                }
-            }
-        });
-
-        observer.observe(document.body, {childList: true, subtree: true});
     };
 
     return {
@@ -1686,104 +1446,21 @@ define([
                 }
             };
 
-            state.highlightbutton = createHighlightButton();
-            state.highlightselectiontext = '';
-
             var navbartoggle = document.querySelector(SELECTORS.navbartoggle);
             if (navbartoggle) {
                 navbartoggle.setAttribute('aria-controls', 'local-quicknote-panel');
             }
 
             bindEvents();
-            watchSameOriginIframes();
+            HighlightModule.initHighlight({
+                highlightLabel: state.strings.highlightlabel,
+                getRoot: function() {
+                    return state ? state.root : null;
+                },
+                onHighlight: createHighlightNote
+            });
         },
 
-        initIframe: function(config) {
-            state = {
-                highlightselectiontext: '',
-                timers: {},
-                strings: {
-                    highlightlabel: config.highlightlabel || '+'
-                }
-            };
-
-            state.highlightbutton = createHighlightButton();
-
-            // Central handler for mouseup events across contexts.
-            var handleMouseUp = function(e, win) {
-                if (e.target.closest('.' + HIGHLIGHT_BUTTON_CLASS)) {
-                    return;
-                }
-
-                window.setTimeout(function() {
-                    var result = getValidSelection(win);
-
-                    if (result && result.rect && result.rect.width) {
-                        showHighlightButton(result.rect, result.text);
-                    } else {
-                        hideHighlightButton(false);
-                    }
-                }, 10);
-            };
-
-            // Listen on the current iframe context (e.g., embed.php).
-            document.addEventListener('mouseup', function(e) {
-                handleMouseUp(e, window);
-            }, true);
-
-            // Attempt to locate an inner iframe (e.g., H5P) and attach the listener.
-            var attachToInnerIframe = function(attempts) {
-                if (attempts <= 0) {
-                    return;
-                }
-
-                var h5pIframe = document.querySelector('.h5p-iframe');
-                if (h5pIframe) {
-                    var bindInner = function() {
-                        try {
-                            var innerWin = h5pIframe.contentWindow;
-                            var innerDoc = h5pIframe.contentDocument;
-
-                            if (innerDoc) {
-                                innerDoc.addEventListener('mouseup', function(e) {
-                                    handleMouseUp(e, innerWin);
-                                }, true);
-                            }
-                        } catch (err) {
-                            // Cross-origin boundaries may prevent attachment.
-                        }
-                    };
-
-                    if (h5pIframe.contentDocument && h5pIframe.contentDocument.readyState === 'complete') {
-                        bindInner();
-                    } else {
-                        h5pIframe.addEventListener('load', bindInner);
-                    }
-                } else {
-                    setTimeout(function() {
-                        attachToInnerIframe(attempts - 1);
-                    }, 500);
-                }
-            };
-
-            // Retry for up to 5 seconds (10 attempts * 500ms).
-            attachToInnerIframe(10);
-
-            state.highlightbutton.addEventListener('mousedown', function(e) {
-                e.preventDefault();
-            });
-            state.highlightbutton.addEventListener('click', function() {
-                var text = state.highlightselectiontext;
-                hideHighlightButton(true);
-
-                if (text) {
-                    window.parent.postMessage({
-                        app: 'quicknote',
-                        action: 'iframe_highlight',
-                        text: text
-                    }, window.location.origin);
-                }
-            });
-        }
+        initIframe: HighlightModule.initIframe
     };
 });
