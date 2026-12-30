@@ -22,6 +22,7 @@
 define([
     'local_quicknote/repository',
     'local_quicknote/local/selectors',
+    'local_quicknote/local/url',
     'core/notification',
     'core/str',
     'core/user_date',
@@ -29,14 +30,19 @@ define([
     'core/pubsub',
     'core/modal_backdrop',
     'core/templates'
-], function(Repository, SelectorsModule, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop, Templates) {
+], function(Repository, SelectorsModule, UrlUtils, Notification, Str, UserDate, Lightbox, PubSub, ModalBackdrop, Templates) {
     var SELECTORS = SelectorsModule.SELECTORS;
     var SAVE_DELAY = SelectorsModule.SAVE_DELAY;
     var MIN_SELECTION_LENGTH = SelectorsModule.MIN_SELECTION_LENGTH;
     var HIGHLIGHT_BUTTON_CLASS = SelectorsModule.HIGHLIGHT_BUTTON_CLASS;
     var VOICE_SILENCE_TIMEOUT = SelectorsModule.VOICE_SILENCE_TIMEOUT;
-    var VOLATILE_QUERY_KEYS = SelectorsModule.VOLATILE_QUERY_KEYS;
     var H5P_IFRAME_SELECTOR = SelectorsModule.H5P_IFRAME_SELECTOR;
+
+    var escapeHtml = UrlUtils.escapeHtml;
+    var normalisePageUrl = UrlUtils.normalisePageUrl;
+    var getCleanLocationUrl = UrlUtils.getCleanLocationUrl;
+    var normaliseSelectionText = UrlUtils.normaliseSelectionText;
+    var formatQuotedNote = UrlUtils.formatQuotedNote;
 
     var state = null;
     var activeRecognition = null;
@@ -58,12 +64,6 @@ define([
         return width < 992;
     };
 
-    var escapeHtml = function(value) {
-        var div = document.createElement('div');
-        div.textContent = String(value || '');
-        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    };
-
     var updateSearchVisibility = function() {
         var searchwrapper = state.root.querySelector(SELECTORS.searchwrapper);
         var searchInput = state.root.querySelector(SELECTORS.search);
@@ -81,72 +81,6 @@ define([
         }
     };
 
-    var cleanUrlQuery = function(rawUrl) {
-        try {
-            var parsed = new URL(rawUrl, window.location.origin);
-            var keys = [];
-            parsed.searchParams.forEach(function(val, key) {
-                if (keys.indexOf(key) === -1) {
-                    keys.push(key);
-                }
-            });
-            var entries = [];
-            keys.forEach(function(key) {
-                if (VOLATILE_QUERY_KEYS.indexOf(key) !== -1 || key.indexOf('_qf__') === 0) {
-                    return;
-                }
-                var values = parsed.searchParams.getAll(key);
-                values.forEach(function(val) {
-                    entries.push([key, val]);
-                });
-            });
-            entries.sort(function(a, b) {
-                if (a[0] !== b[0]) {
-                    return a[0] < b[0] ? -1 : 1;
-                }
-                if (a[1] < b[1]) {
-                    return -1;
-                }
-                if (a[1] > b[1]) {
-                    return 1;
-                }
-                return 0;
-            });
-            var search = new URLSearchParams();
-            entries.forEach(function(pair) {
-                search.append(pair[0], pair[1]);
-            });
-            var qs = search.toString();
-            return parsed.origin + parsed.pathname + (qs ? '?' + qs : '');
-        } catch (e) {
-            return String(rawUrl || '').split('#')[0];
-        }
-    };
-
-    var normalisePageUrl = function(url) {
-        if (!url) {
-            return '';
-        }
-        return cleanUrlQuery(String(url).split('#')[0]);
-    };
-
-    var getCleanLocationUrl = function() {
-        var href = String(window.location.href || '');
-        var hashIndex = href.indexOf('#');
-        var base = hashIndex === -1 ? href : href.substring(0, hashIndex);
-        var fragment = hashIndex === -1 ? '' : href.substring(hashIndex + 1);
-
-        if (fragment) {
-            var tfIndex = fragment.indexOf(':~:text=');
-            if (tfIndex !== -1) {
-                fragment = fragment.substring(0, tfIndex).replace(/[#&]+$/, '');
-            }
-        }
-
-        var cleanBase = cleanUrlQuery(base);
-        return fragment ? cleanBase + '#' + fragment : cleanBase;
-    };
-
     var createDraftNote = function() {
         var now = Math.floor(Date.now() / 1000);
 
@@ -161,14 +95,6 @@ define([
             timemodified: now,
             status: ''
         };
-    };
-
-    var normaliseSelectionText = function(text) {
-        return String(text || '').replace(/\s+/g, ' ').trim();
-    };
-
-    var formatQuotedNote = function(text) {
-        return '"' + normaliseSelectionText(text) + '"';
     };
 
     var normaliseNote = function(note) {
