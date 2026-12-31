@@ -737,10 +737,29 @@ const deleteNote = (note, noteEl) => {
     });
 };
 
+const clearSearch = () => {
+    const searchInput = state.root.querySelector(SELECTORS.search);
+    if (!searchInput || !searchInput.value) {
+        return;
+    }
+    searchInput.value = '';
+    const clearBtn = state.root.querySelector(SELECTORS.clearsearch);
+    const searchIcon = state.root.querySelector(SELECTORS.searchicon);
+    if (clearBtn) {
+        clearBtn.setAttribute('hidden', 'hidden');
+    }
+    if (searchIcon) {
+        searchIcon.style.display = '';
+    }
+    applyFilter();
+};
+
 const createHighlightNote = (text) => {
     if (!state.loaded && !state.loading) {
         loadNotes();
     }
+
+    clearSearch();
 
     const note = createDraftNote();
     const cleanBaseUrl = getCleanLocationUrl();
@@ -780,6 +799,8 @@ const bindEvents = () => {
         if (!state.loaded && !state.loading) {
             loadNotes();
         }
+
+        clearSearch();
 
         let note = state.notes.find(isEmptyDraft);
         if (!note) {
