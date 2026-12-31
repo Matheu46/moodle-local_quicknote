@@ -554,6 +554,51 @@ const renderLoadingState = () => {
         + `${escapeHtml(loadingText)}</div>`;
 };
 
+const noteBelongsToCurrentPage = (note) => {
+    if (!note || !state) {
+        return false;
+    }
+    if (state.pagehash && note.pagehash) {
+        return note.pagehash === state.pagehash;
+    }
+    const currentUrl = state.pageurl || window.location.href;
+    return Boolean(note.url && currentUrl && normalisePageUrl(note.url) === normalisePageUrl(currentUrl));
+};
+
+const updatePageFilter = () => {
+    const filterEl = state.root.querySelector(SELECTORS.pagefilter);
+    if (!filterEl) {
+        return;
+    }
+
+    const totalCount = state.notes.length;
+    const pageCount = state.notes.filter(noteBelongsToCurrentPage).length;
+    const shouldShow = pageCount > 0 && pageCount < totalCount;
+
+    if (!shouldShow) {
+        state.onlyCurrentPage = false;
+        filterEl.setAttribute('hidden', 'hidden');
+    } else {
+        filterEl.removeAttribute('hidden');
+    }
+
+    const allCountEl = filterEl.querySelector(SELECTORS.pagefilterallcount);
+    const pageCountEl = filterEl.querySelector(SELECTORS.pagefilterpagecount);
+    if (allCountEl) {
+        allCountEl.textContent = String(totalCount);
+    }
+    if (pageCountEl) {
+        pageCountEl.textContent = String(pageCount);
+    }
+
+    filterEl.querySelectorAll(SELECTORS.pagefilterbtn).forEach((btn) => {
+        const isPageScope = btn.getAttribute('data-scope') === 'page';
+        const isActive = isPageScope ? state.onlyCurrentPage : !state.onlyCurrentPage;
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+};
+
 const noteMatchesSearch = (note, term) => {
     if (!term) {
         return true;
@@ -578,7 +623,8 @@ const applyFilter = () => {
     const noteElements = list.querySelectorAll(SELECTORS.note);
     noteElements.forEach((noteEl) => {
         const note = getNoteByKey(noteEl.getAttribute('data-note-key'));
-        const matches = note && noteMatchesSearch(note, term);
+        const matchesScope = !state.onlyCurrentPage || noteBelongsToCurrentPage(note);
+        const matches = note && matchesScope && noteMatchesSearch(note, term);
 
         if (matches) {
             if (noteEl.style.display === 'none') {
@@ -618,6 +664,7 @@ const renderNotes = () => {
     const list = getList();
 
     updateSearchVisibility();
+    updatePageFilter();
 
     if (!state.notes.length) {
         renderEmptyState();
@@ -725,6 +772,10 @@ const deleteNote = (note, noteEl) => {
             renderEmptyState();
         }
         updateSearchVisibility();
+        updatePageFilter();
+        if (state.notes.length) {
+            applyFilter();
+        }
 
         // Return focus to a logical element to prevent focus loss.
         const addBtn = state.root.querySelector(SELECTORS.add);
@@ -915,6 +966,7 @@ const bindEvents = () => {
             if (!state.notes.length) {
                 renderEmptyState();
             } else {
+                updatePageFilter();
                 applyFilter();
             }
             updateSearchVisibility();
@@ -1052,6 +1104,14 @@ const bindEvents = () => {
             return;
         }
 
+        const pageFilterBtn = e.target.closest(SELECTORS.pagefilterbtn);
+        if (pageFilterBtn) {
+            state.onlyCurrentPage = pageFilterBtn.getAttribute('data-scope') === 'page';
+            updatePageFilter();
+            applyFilter();
+            return;
+        }
+
         const copyBtn = e.target.closest('[data-action="copy-note"]');
         if (copyBtn) {
             handleCopyClick(e, copyBtn);
@@ -1151,6 +1211,7 @@ export const init = (config = {}) => {
         maxBytes: hasOwn('max_bytes') ? Number(config.max_bytes) : 0,
         loaded: false,
         loading: false,
+        onlyCurrentPage: false,
         notes: [],
         timers: {},
         strings: {

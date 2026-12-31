@@ -134,6 +134,35 @@
             <i class="fa fa-search local-quicknote__search-icon" aria-hidden="true"></i>
         </div>
 
+        <div
+            class="local-quicknote__page-filter"
+            data-region="page-filter"
+            role="group"
+            aria-label="{{#str}} filter:scope, local_quicknote {{/str}}"
+            hidden
+        >
+            <button
+                type="button"
+                class="local-quicknote__page-filter-btn is-active"
+                data-action="filter-page"
+                data-scope="all"
+                aria-pressed="true"
+            >
+                {{#str}} all, core {{/str}}
+                <span class="local-quicknote__page-filter-count" data-region="filter-all-count">0</span>
+            </button>
+            <button
+                type="button"
+                class="local-quicknote__page-filter-btn"
+                data-action="filter-page"
+                data-scope="page"
+                aria-pressed="false"
+            >
+                {{#str}} filter:thispage, local_quicknote {{/str}}
+                <span class="local-quicknote__page-filter-count" data-region="filter-page-count">0</span>
+            </button>
+        </div>
+
         <div class="local-quicknote__notes" data-region="notes-list">
             <p class="local-quicknote__empty">{{emptytext}}</p>
         </div>
