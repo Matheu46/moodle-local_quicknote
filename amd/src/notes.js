@@ -765,6 +765,14 @@ const createHighlightNote = (text) => {
     saveNote(note);
 };
 
+const isEmptyDraft = (note) => (
+    !note.id
+    && !String(note.content || '').trim()
+    && !String(note.quote || '').trim()
+    && !(note.screenshots && note.screenshots.length)
+    && !(state && state.timers[note.clientid])
+);
+
 const bindEvents = () => {
     drawerController.bindGlobalEvents();
 
@@ -773,8 +781,11 @@ const bindEvents = () => {
             loadNotes();
         }
 
-        const note = createDraftNote();
-        prependNote(note);
+        let note = state.notes.find(isEmptyDraft);
+        if (!note) {
+            note = createDraftNote();
+            prependNote(note);
+        }
 
         const noteEl = getNoteElementByKey(note.clientid);
         const textarea = noteEl ? noteEl.querySelector(SELECTORS.textarea) : null;
