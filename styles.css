@@ -526,6 +526,12 @@
     animation: local-quicknote-voice-pulse 1.2s infinite ease-in-out;
 }
 
+.local-quicknote__voice-btn.is-transcribing,
+.local-quicknote__textarea-actions .local-quicknote__voice-btn.is-transcribing {
+    color: var(--bs-primary, #0f6cbf);
+    cursor: wait;
+}
+
 @keyframes local-quicknote-voice-pulse {
     0% {
         transform: scale(1);

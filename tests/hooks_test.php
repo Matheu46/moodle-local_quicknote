@@ -208,6 +208,71 @@ final class hooks_test extends \advanced_testcase {
     }
 
     /**
+     * Test get_voice_config respects voice_backend modes and local_voicehub availability.
+     */
+    public function test_get_voice_config_modes(): void {
+        $this->resetAfterTest();
+
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+        $context = \context_system::instance();
+
+        // 1. Disabled master switch always returns mode 'none'.
+        set_config('enable_voice_dictation', 0, 'local_quicknote');
+        set_config('voice_backend', 'auto', 'local_quicknote');
+        $cfg = \local_quicknote\hooks::get_voice_config($context);
+        $this->assertFalse($cfg['enabled']);
+        $this->assertEquals('none', $cfg['mode']);
+
+        // Enable master switch; disable VoiceHub STT initially.
+        set_config('enable_voice_dictation', 1, 'local_quicknote');
+        set_config('stt_enabled', 0, 'local_voicehub');
+
+        // 2. Auto mode falls back to 'browser' when VoiceHub is unavailable.
+        set_config('voice_backend', 'auto', 'local_quicknote');
+        $cfg = \local_quicknote\hooks::get_voice_config($context);
+        $this->assertTrue($cfg['enabled']);
+        $this->assertEquals('browser', $cfg['mode']);
+
+        // 3. VoiceHub-only mode disables voice dictation completely when VoiceHub is unavailable.
+        set_config('voice_backend', 'voicehub', 'local_quicknote');
+        $cfg = \local_quicknote\hooks::get_voice_config($context);
+        $this->assertFalse($cfg['enabled']);
+        $this->assertEquals('none', $cfg['mode']);
+
+        // 4. Browser-only mode always uses 'browser' even when VoiceHub is configured and available.
+        if (class_exists(\local_voicehub\manager::class)) {
+            set_config('stt_enabled', 1, 'local_voicehub');
+            set_config('stt_endpoint', 'https://example.com/v1/audio/transcriptions', 'local_voicehub');
+            set_config('stt_max_duration', 90, 'local_voicehub');
+
+            set_config('voice_backend', 'browser', 'local_quicknote');
+            $cfg = \local_quicknote\hooks::get_voice_config($context);
+            $this->assertTrue($cfg['enabled']);
+            $this->assertEquals('browser', $cfg['mode']);
+
+            // 4b. Unset/default voice_backend also defaults to 'browser' even when VoiceHub is available.
+            unset_config('voice_backend', 'local_quicknote');
+            $cfg = \local_quicknote\hooks::get_voice_config($context);
+            $this->assertTrue($cfg['enabled']);
+            $this->assertEquals('browser', $cfg['mode']);
+
+            // 5. Auto and voicehub modes resolve to 'voicehub' with configured maxduration.
+            set_config('voice_backend', 'auto', 'local_quicknote');
+            $cfg = \local_quicknote\hooks::get_voice_config($context);
+            $this->assertTrue($cfg['enabled']);
+            $this->assertEquals('voicehub', $cfg['mode']);
+            $this->assertEquals(90, $cfg['maxduration']);
+
+            set_config('voice_backend', 'voicehub', 'local_quicknote');
+            $cfg = \local_quicknote\hooks::get_voice_config($context);
+            $this->assertTrue($cfg['enabled']);
+            $this->assertEquals('voicehub', $cfg['mode']);
+            $this->assertEquals(90, $cfg['maxduration']);
+        }
+    }
+
+    /**
      * Test sidebar template renders voice dictation elements correctly.
      */
     public function test_sidebar_template_voice_dictation_rendering(): void {

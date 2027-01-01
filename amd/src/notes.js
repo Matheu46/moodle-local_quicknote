@@ -483,10 +483,16 @@ const screenshotsController = createScreenshotsController({
 });
 
 const voiceController = createVoiceController({
-    isEnabled: () => Boolean(state && state.enableVoiceDictation),
+    getVoiceConfig: () => ({
+        enabled: Boolean(state && state.enableVoiceDictation),
+        mode: (state && state.voiceMode) || 'browser',
+        maxDuration: (state && state.voiceMaxDuration) || 60,
+        contextid: (state && state.contextid) || 0,
+    }),
     getStrings: () => (state && state.strings) || {},
     getNoteElementByKey,
     announceStatus,
+    showNoteError,
 });
 
 const updateNoteElement = (note, noteEl, preservecontent, skipDateFetch) => {
@@ -1196,17 +1202,25 @@ export const init = (config = {}) => {
 
     const hasOwn = (key) => Object.prototype.hasOwnProperty.call(config, key);
 
+    const enableVoiceDictation = hasOwn('enable_voice_dictation')
+        ? Boolean(config.enable_voice_dictation)
+        : (rootEl.getAttribute('data-enablevoicedictation') === '1'
+            || rootEl.getAttribute('data-enablevoicedictation') === 'true');
+    const voiceMode = hasOwn('voice_mode')
+        ? String(config.voice_mode || 'none')
+        : (enableVoiceDictation ? 'browser' : 'none');
+
     state = {
         root: rootEl,
         courseid: Number(config.courseid || rootEl.getAttribute('data-courseid')),
+        contextid: Number(config.contextid || 0),
         pageurl: String(config.pageurl || rootEl.getAttribute('data-pageurl') || ''),
         pagehash: String(config.pagehash || rootEl.getAttribute('data-pagehash') || ''),
         pagetitle: String(config.pagetitle || rootEl.getAttribute('data-pagetitle') || document.title || ''),
         enableScreenshots: hasOwn('enable_screenshots') ? Boolean(config.enable_screenshots) : false,
-        enableVoiceDictation: hasOwn('enable_voice_dictation')
-            ? Boolean(config.enable_voice_dictation)
-            : (rootEl.getAttribute('data-enablevoicedictation') === '1'
-                || rootEl.getAttribute('data-enablevoicedictation') === 'true'),
+        enableVoiceDictation,
+        voiceMode,
+        voiceMaxDuration: hasOwn('voice_max_duration') ? Number(config.voice_max_duration) : 60,
         maxFiles: hasOwn('max_files_per_note') ? Number(config.max_files_per_note) : 0,
         maxBytes: hasOwn('max_bytes') ? Number(config.max_bytes) : 0,
         loaded: false,
@@ -1233,6 +1247,7 @@ export const init = (config = {}) => {
             voicestoplabel: rootEl.getAttribute('data-voicestoplabel'),
             voicelisteninglabel: rootEl.getAttribute('data-voicelisteninglabel'),
             voiceendedlabel: rootEl.getAttribute('data-voiceendedlabel'),
+            voicetranscribinglabel: rootEl.getAttribute('data-voicetranscribinglabel'),
             voicepermissiondenied: rootEl.getAttribute('data-voicepermissiondenied'),
         },
     };

@@ -67,6 +67,19 @@ if ($hassiteconfig) {
         1
     ));
 
+    // Voice dictation provider/backend mode.
+    $settings->add(new admin_setting_configselect(
+        'local_quicknote/voice_backend',
+        get_string('voice_backend', 'local_quicknote'),
+        get_string('voice_backend_desc', 'local_quicknote'),
+        'browser',
+        [
+            'browser' => get_string('voice_backend_browser', 'local_quicknote'),
+            'auto' => get_string('voice_backend_auto', 'local_quicknote'),
+            'voicehub' => get_string('voice_backend_voicehub', 'local_quicknote'),
+        ]
+    ));
+
     // Maximum screenshot file size.
     $settings->add(new admin_setting_configselect(
         'local_quicknote/max_bytes',

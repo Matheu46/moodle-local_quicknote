@@ -221,7 +221,8 @@ class hooks {
         $canuploadscreenshots = (bool) get_config('local_quicknote', 'enable_screenshots') &&
             has_capability('local/quicknote:uploadscreenshot', $context);
 
-        $enablevoicedictation = self::is_voice_dictation_enabled();
+        $voiceconfig = self::get_voice_config($context);
+        $enablevoicedictation = $voiceconfig['enabled'];
 
         $maxfiles = (int) get_config('local_quicknote', 'max_files_per_note');
         $maxbytes = (int) get_config('local_quicknote', 'max_bytes');
@@ -232,11 +233,14 @@ class hooks {
 
         $PAGE->requires->js_call_amd('local_quicknote/notes', 'init', [[
             'courseid' => (int) $course->id,
+            'contextid' => (int) $context->id,
             'pageurl' => $pageurl,
             'pagehash' => $pagehash,
             'pagetitle' => $pagetitle,
             'enable_screenshots' => $canuploadscreenshots,
             'enable_voice_dictation' => $enablevoicedictation,
+            'voice_mode' => $voiceconfig['mode'],
+            'voice_max_duration' => $voiceconfig['maxduration'],
             'max_files_per_note' => $maxfiles,
             'max_bytes' => $maxbytes,
         ]]);
@@ -306,6 +310,56 @@ class hooks {
         }
 
         return (string) $enabled !== '0';
+    }
+
+    /**
+     * Resolves the effective voice dictation backend configuration for the current user and context.
+     *
+     * Supports optional integration with local_voicehub while allowing administrators to disable
+     * browser Web Speech API fallback for stricter institutional privacy policies.
+     *
+     * @param \context $context Current page context.
+     * @return array{enabled: bool, mode: string, maxduration: int}
+     */
+    public static function get_voice_config(\context $context): array {
+        if (!self::is_voice_dictation_enabled()) {
+            return [
+                'enabled' => false,
+                'mode' => 'none',
+                'maxduration' => 0,
+            ];
+        }
+
+        $backend = (string) get_config('local_quicknote', 'voice_backend');
+        if (!in_array($backend, ['auto', 'voicehub', 'browser'], true)) {
+            $backend = 'browser';
+        }
+
+        $voicehubavailable = class_exists(\local_voicehub\manager::class)
+            && \local_voicehub\manager::is_stt_available($context);
+
+        if ($backend !== 'browser' && $voicehubavailable) {
+            $limits = \local_voicehub\manager::get_stt_limits();
+            return [
+                'enabled' => true,
+                'mode' => 'voicehub',
+                'maxduration' => (int) ($limits['maxduration'] ?? 60),
+            ];
+        }
+
+        if ($backend === 'voicehub') {
+            return [
+                'enabled' => false,
+                'mode' => 'none',
+                'maxduration' => 0,
+            ];
+        }
+
+        return [
+            'enabled' => true,
+            'mode' => 'browser',
+            'maxduration' => 0,
+        ];
     }
 
     /**
