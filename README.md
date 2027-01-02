@@ -13,7 +13,7 @@ Instead of forcing learners to copy text into external apps, QuickNote keeps the
 
 - **Highlight to Note & Text Fragments**: Select text anywhere inside a course page (including same-origin H5P iframes) to save it as a quote and return later to the exact passage via browser text-fragment navigation (`#:~:text=`).
 - **Native Boost Drawer & Navbar Integration**: Manage notes inside a minimalist, distraction-free drawer (right or left), triggered via a floating action button, a top navigation bar toggle, or both, with a global keyboard shortcut (`Alt + Q`) and responsive mobile backdrop.
-- **Voice Dictation (Speech-to-Text)**: Dictate notes hands-free using the browser's Web Speech API, complete with recording indicators and accessible `aria-live` status announcements.
+- **Voice Dictation (Speech-to-Text)**: Dictate notes hands-free using the browser's Web Speech API or, optionally, the `local_voicehub` plugin (with automatic silence detection), complete with recording indicators and accessible `aria-live` status announcements.
 - **Screenshot Attachments & Lightbox Gallery**: Paste screenshots directly from the clipboard (`Ctrl+V` / `Cmd+V`) with client-side compression, an accessible lightbox gallery, per-note limits, and per-user storage quotas.
 - **General Notes (Dashboard & Site Home)**: Optional personal notebook on the Dashboard (`/my/`) and Site home so learners can take notes outside courses.
 - **Notes Center (`view.php`) & Bulk Actions**: Full-page dashboard with global search, course filtering, pagination, PDF and Markdown export, and multi-select bulk actions (including `Shift + Click` range selection for bulk delete and export).
@@ -46,7 +46,8 @@ Go to `Site administration > Plugins > Local plugins > QuickNote` to configure s
   - **Position**: Choose where the QuickNote toggle and drawer appear (`Right`, `Left`, `Top navigation bar only`, or `Both`).
   - **Disabled page types**: Line-separated page type patterns where QuickNote is disabled by default using `*` wildcards (defaults to `mod-quiz-attempt`). Teachers can override this per activity.
 - **Voice & Screenshots**:
-  - **Enable voice dictation**: Globally enable or disable browser speech-to-text dictation (enabled by default).
+  - **Enable voice dictation**: Globally enable or disable speech-to-text dictation (enabled by default).
+  - **Voice dictation provider**: Choose which speech-to-text engine to use (`Browser Web Speech API only` by default, `VoiceHub with browser fallback`, or `VoiceHub only (no browser speech API)` for stricter privacy compliance). The VoiceHub options require the optional `local_voicehub` plugin (which lets administrators configure their own transcription provider, such as an OpenAI-compatible or self-hosted Whisper service) to be installed and configured.
   - **Enable screenshots**: Globally enable or disable clipboard screenshot attachments (disabled by default).
   - **Maximum screenshot size**: Maximum file size per screenshot (defaults to `2 MB`).
   - **Maximum screenshots per note**: Maximum images per note (defaults to `3`).
