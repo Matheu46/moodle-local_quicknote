@@ -95,7 +95,7 @@ const loadVoiceHubRecorder = () => {
  * Creates a stateful voice dictation controller bound to QuickNote callbacks.
  *
  * @param {Object} options Controller dependencies.
- * @param {Function} options.getVoiceConfig Returns {enabled, mode, maxDuration, contextid}.
+ * @param {Function} options.getVoiceConfig Returns {enabled, mode, maxDuration, maxBytes, contextid}.
  * @param {Function} options.getStrings Returns the current strings map.
  * @param {Function} options.getNoteElementByKey Resolves a note DOM element by clientid.
  * @param {Function} options.announceStatus Announces a message via the a11y live region.
@@ -369,6 +369,7 @@ export const createVoiceController = ({
 
             const recorder = RecorderModule.createRecorder({
                 maxDuration: cfg.maxDuration || 60,
+                maxBytes: cfg.maxBytes || 0,
                 language: docLang,
                 contextid: cfg.contextid || 0,
                 silenceTimeout: VOICE_SILENCE_TIMEOUT,

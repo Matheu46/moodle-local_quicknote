@@ -245,30 +245,35 @@ final class hooks_test extends \advanced_testcase {
             set_config('stt_enabled', 1, 'local_voicehub');
             set_config('stt_endpoint', 'https://example.com/v1/audio/transcriptions', 'local_voicehub');
             set_config('stt_max_duration', 90, 'local_voicehub');
+            set_config('stt_max_bytes', 2097152, 'local_voicehub');
 
             set_config('voice_backend', 'browser', 'local_quicknote');
             $cfg = \local_quicknote\hooks::get_voice_config($context);
             $this->assertTrue($cfg['enabled']);
             $this->assertEquals('browser', $cfg['mode']);
+            $this->assertEquals(0, $cfg['maxbytes']);
 
             // 4b. Unset/default voice_backend also defaults to 'browser' even when VoiceHub is available.
             unset_config('voice_backend', 'local_quicknote');
             $cfg = \local_quicknote\hooks::get_voice_config($context);
             $this->assertTrue($cfg['enabled']);
             $this->assertEquals('browser', $cfg['mode']);
+            $this->assertEquals(0, $cfg['maxbytes']);
 
-            // 5. Auto and voicehub modes resolve to 'voicehub' with configured maxduration.
+            // 5. Auto and voicehub modes resolve to 'voicehub' with configured maxduration and maxbytes.
             set_config('voice_backend', 'auto', 'local_quicknote');
             $cfg = \local_quicknote\hooks::get_voice_config($context);
             $this->assertTrue($cfg['enabled']);
             $this->assertEquals('voicehub', $cfg['mode']);
             $this->assertEquals(90, $cfg['maxduration']);
+            $this->assertEquals(2097152, $cfg['maxbytes']);
 
             set_config('voice_backend', 'voicehub', 'local_quicknote');
             $cfg = \local_quicknote\hooks::get_voice_config($context);
             $this->assertTrue($cfg['enabled']);
             $this->assertEquals('voicehub', $cfg['mode']);
             $this->assertEquals(90, $cfg['maxduration']);
+            $this->assertEquals(2097152, $cfg['maxbytes']);
         }
     }
 

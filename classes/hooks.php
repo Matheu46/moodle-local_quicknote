@@ -241,6 +241,7 @@ class hooks {
             'enable_voice_dictation' => $enablevoicedictation,
             'voice_mode' => $voiceconfig['mode'],
             'voice_max_duration' => $voiceconfig['maxduration'],
+            'voice_max_bytes' => $voiceconfig['maxbytes'],
             'max_files_per_note' => $maxfiles,
             'max_bytes' => $maxbytes,
         ]]);
@@ -319,7 +320,7 @@ class hooks {
      * browser Web Speech API fallback for stricter institutional privacy policies.
      *
      * @param \context $context Current page context.
-     * @return array{enabled: bool, mode: string, maxduration: int}
+     * @return array{enabled: bool, mode: string, maxduration: int, maxbytes: int}
      */
     public static function get_voice_config(\context $context): array {
         if (!self::is_voice_dictation_enabled()) {
@@ -327,6 +328,7 @@ class hooks {
                 'enabled' => false,
                 'mode' => 'none',
                 'maxduration' => 0,
+                'maxbytes' => 0,
             ];
         }
 
@@ -344,6 +346,7 @@ class hooks {
                 'enabled' => true,
                 'mode' => 'voicehub',
                 'maxduration' => (int) ($limits['maxduration'] ?? 60),
+                'maxbytes' => (int) ($limits['maxbytes'] ?? 0),
             ];
         }
 
@@ -352,6 +355,7 @@ class hooks {
                 'enabled' => false,
                 'mode' => 'none',
                 'maxduration' => 0,
+                'maxbytes' => 0,
             ];
         }
 
@@ -359,6 +363,7 @@ class hooks {
             'enabled' => true,
             'mode' => 'browser',
             'maxduration' => 0,
+            'maxbytes' => 0,
         ];
     }
 
